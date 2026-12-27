@@ -16,21 +16,29 @@ export const playerId = (name) => Buffer.from(name.padEnd(16, "-")).toString("he
  * @param {object} fields only the ones that matter to the test
  */
 export const postOf = (name, fields) => ({
-  type: "post", rules: RULES, player: playerId(name), letters: "AAA", score: 1, start_wave: 1, wave: 1, seconds: 60,
+  type: "post", rules: RULES, player: playerId(name), letters: "AAA", score: 1, start_wave: 1, wave: 10, seconds: 600,
   ...fields,
 });
 
 /**
  * Starts the server in Cloudflare's local runtime, with empty lists.
  *
- * @param {{ idleSeconds?: number, keepLog?: boolean }} [options] `keepLog` makes `log()` return what the server logs
+ * @param {object} [options]
+ * @param {number} [options.idleSeconds]
+ * @param {boolean} [options.keepLog] makes `log()` return what the server logs
+ * @param {number} [options.playerLimit] without it, tests can send as often as they like
+ * @param {number} [options.addressLimit]
  */
-export async function startServer({ idleSeconds = 30, keepLog = false } = {}) {
+export async function startServer({ idleSeconds = 30, keepLog = false, playerLimit = 1e6, addressLimit = 1e6 } = {}) {
   const log = keepLog ? captureOutput() : undefined;
   const worker = await unstable_startWorker({
     config: "wrangler.jsonc",
     entrypoint: "dev/worker.js",
-    bindings: { IDLE_SECONDS: { type: "json", value: idleSeconds } },
+    bindings: {
+      IDLE_SECONDS: { type: "json", value: idleSeconds },
+      PLAYER_LIMIT: { type: "json", value: playerLimit },
+      ADDRESS_LIMIT: { type: "json", value: addressLimit },
+    },
     dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: keepLog ? "log" : "error", watch: false },
   });
   const url = await worker.url;
@@ -40,7 +48,8 @@ export async function startServer({ idleSeconds = 30, keepLog = false } = {}) {
 
     log: () => log.join(""),
 
-    connect: (path = GAME) => connect(new URL(path, url)),
+    /** @param {string} [address] the internet address that the connection seems to come from */
+    connect: (path = GAME, address = undefined) => connect(new URL(path, url), address),
 
     /** @param {object[]} entries only the fields that matter to the test */
     async fill(entries) {
@@ -73,9 +82,10 @@ function captureOutput() {
 }
 
 /** @returns {Promise<{ ask, close, closed }>} rejects when the server refuses the connection */
-async function connect(url) {
+async function connect(url, address) {
   url.protocol = "ws:";
-  const socket = new WebSocket(url);
+  // Cloudflare sets this header itself online, whatever the client sends
+  const socket = new WebSocket(url, { headers: address ? { "CF-Connecting-IP": address } : {} });
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
     socket.onerror = () => reject(new Error("connection refused"));

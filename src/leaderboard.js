@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
+import { checkRun } from "./checks.js";
 import { GAMES } from "./games.js";
+import { Limits, network, TooOften } from "./limits.js";
 import { listAnswer, readRequest, refusedAnswer, Refusal } from "./messages.js";
 
 const LIST_SIZE = 10;
@@ -36,9 +38,14 @@ async function hash(id) {
 /**
  * One game's scores, and the connections of the copies of that game. It sleeps
  * (hibernates) while they say nothing, so it keeps what it must remember about
- * a connection in the connection's attachment, not in a field.
+ * a connection in the connection's attachment, not in a field. The limits and the
+ * addresses are the exception: they are never stored, so sleeping forgets them.
  */
 export class Leaderboard extends DurableObject {
+  limits = new Limits();
+  /** @type {WeakMap<WebSocket, string>} where each connection comes from, unless the server slept since it opened */
+  networks = new WeakMap();
+
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -58,8 +65,16 @@ export class Leaderboard extends DurableObject {
     `);
   }
 
-  async fetch() {
+  async fetch(request) {
     const { 0: client, 1: server } = new WebSocketPair();
+    const address = request.headers.get("CF-Connecting-IP");
+    if (address) this.networks.set(server, network(address));
+    try {
+      this.countSource(server);
+    } catch (error) {
+      this.logRefusal("a connection", error);
+      return new Response("Too many connections\n", { status: 429 });
+    }
     this.ctx.acceptWebSocket(server);
     await this.keepOpen(server);
     return new Response(null, { status: 101, webSocket: client });
@@ -67,7 +82,7 @@ export class Leaderboard extends DurableObject {
 
   async webSocketMessage(socket, message) {
     await this.keepOpen(socket);
-    socket.send(await this.answer(message));
+    socket.send(await this.answer(socket, message));
   }
 
   /** Answers a game that closes its connection, so that both sides see a clean end. */
@@ -94,16 +109,34 @@ export class Leaderboard extends DurableObject {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(closeAt);
   }
 
+  /** Counts a message or a new connection for where it comes from, or for the connection alone if that's forgotten. */
+  countSource(socket) {
+    this.limits.count(this.networks.get(socket) ?? socket, this.env.ADDRESS_LIMIT);
+  }
+
+  /** Logs the reason, which is one of the server's own words. What was sent is never logged. */
+  logRefusal(what, error) {
+    if (!(error instanceof Refusal)) throw error;
+    if (error instanceof TooOften && !error.first) return;
+    console.log(`Refused ${what} for ${this.ctx.id.name}: ${error.message}`);
+  }
+
   /** @returns {Promise<string>} */
-  async answer(message) {
+  async answer(socket, message) {
     try {
-      const request = readRequest(message, GAMES[this.ctx.id.name].rules);
-      if (request.player) request.player = await hash(request.player);
+      this.countSource(socket);
+      const game = GAMES[this.ctx.id.name];
+      const request = readRequest(message, game.rules);
+      if (request.player) {
+        request.player = await hash(request.player);
+        this.limits.count(request.player, this.env.PLAYER_LIMIT);
+      }
+      if (request.run) checkRun(request.run, game);
       CHANGES[request.type]?.(this, request);
       return listAnswer(this.best(request.rules), request.player && this.place(request.player, request.rules));
     } catch (error) {
-      if (error instanceof Refusal) return refusedAnswer(error.message);
-      throw error;
+      this.logRefusal("a message", error);
+      return refusedAnswer(error.message);
     }
   }
 

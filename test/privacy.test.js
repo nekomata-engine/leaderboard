@@ -9,6 +9,31 @@ before(async () => {
 });
 after(() => server.stop());
 
+test("the log says why a score was refused, and nothing that the game sent", async () => {
+  const player = playerId("jan");
+  const game = await server.connect();
+  const refused = {
+    "too-high": { score: 987_654_321 }, "too-fast": { wave: 8765, seconds: 4 }, letters: { letters: "KKK" },
+    score: { score: "typed-score" }, wave: { wave: "typed-wave" }, seconds: { seconds: "typed-seconds" },
+    player: { player: "typed-player" },
+  };
+  for (const [reason, fields] of Object.entries(refused)) {
+    assert.equal(await game.ask(postOf("jan", fields)), `refused\t${reason}`);
+  }
+  assert.equal(await game.ask("typed-text"), "refused\tmalformed");
+  assert.match(await game.ask({ type: "list", rules: RULES }), /^list/);
+  await game.close();
+
+  await wait(500); // the log arrives a moment later
+  const lines = server.log().split("\n").filter((line) => line.includes("Refused"));
+  assert.deepEqual(
+    lines.map((line) => line.match(/Refused a message for com\.kc00l\.obsi: ([a-z-]+)$/)?.[1]),
+    [...Object.keys(refused), "malformed"],
+  );
+  assert.doesNotMatch(server.log(), /987654321|8765|KKK|typed/);
+  assert.doesNotMatch(server.log(), new RegExp(player));
+});
+
 test("no answer, log or entry holds a player's id", async () => {
   const player = playerId("ivy");
   const list = { type: "list", rules: RULES, player };

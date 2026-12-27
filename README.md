@@ -40,14 +40,46 @@ Add a line to `src/games.js` with the game's id, which is the `game_id` in its
 `_config`:
 
 ```js
-"com.example.game": { rules: 1 },
+"com.example.game": { rules: 1, ceiling: { perWave: 10_000, perWaveNumber: 0 }, secondsPerWave: 5 },
 ```
 
 `rules` is the game's rules version. Raise it when the scoring changes: scores made
 under other rules are kept, but they are in a list of their own. Raise it here before
 you publish the game that sends it.
 
+`ceiling` and `secondsPerWave` stop careless fakes. A run counts the waves from the one
+it started from to the one it reached, both included:
+
+- its highest score is `perWave` for each of them, plus `perWaveNumber` times the number
+  of each. From wave 9 to 10, OBSI's is 2 × 30,000 + 600 × (9 + 10) = 71,400.
+- its shortest time is `secondsPerWave` for each of them.
+
+Be generous: a real run that is refused is worse than a fake that gets in, and a modified
+game can send a believable score anyway. Every rules version uses the same numbers.
+
 The server refuses every game that isn't in this file.
+
+### Where OBSI's numbers come from
+
+**No run by a person was available.** The numbers rest on OBSI's rules, and on simulated
+runs that a small program played in the game without a window. Compare them with real runs
+once there are some: `too-high` or `too-fast` in the log can mean that a number is wrong.
+
+- **30,000 points a wave.** In every wave but a boss's, the rules set a limit. If every
+  hit counted for a record combo and a multi-kill, and every enemy dropped a powerup, wave
+  9 would give the most, about 17,000 points.
+- **600 more for each wave's number.** That is the bonus for clearing a wave in no time:
+  200 seconds × the wave × 3.
+- **Boss waves have no limit**, because the boss keeps calling enemies and a combo has no
+  cap. The simulated player put off beating the boss to collect points, in 14 runs of one
+  boss wave each. It made at most 9,586 points in wave 10, 10,924 in wave 20 and 25,840 in
+  wave 50, in 7 minutes and 18 seconds or less. A person who does this better, or for much longer, could
+  reach the ceiling if they start at the boss.
+- **Whole runs stay far below.** In 22 simulated runs with a ship that can't be destroyed,
+  the best from wave 1 had 53,455 points on reaching wave 13, where the ceiling is
+  444,600. In 40 runs with a normal ship, the best had 9,126, on reaching wave 5.
+- **3 seconds a wave.** With every enemy removed as soon as the ship can fire, a wave
+  still takes 3.8 seconds or more. The fastest simulated one took 16.6.
 
 ## What goes over the connection
 
@@ -94,7 +126,7 @@ their score.
 | Field        | Value                                                |
 | ------------ | ---------------------------------------------------- |
 | `player`     | the player's [id](#who-a-player-is)                  |
-| `letters`    | three letters from A to Z                            |
+| `letters`    | three letters from A to Z, not on the refused list   |
 | `score`      | a whole number from 1 up                             |
 | `start_wave` | the wave the run started from, a whole number from 1 |
 | `wave`       | the wave the run reached, `start_wave` or later      |
@@ -113,7 +145,8 @@ never sends an id to anyone, and stores and logs only its SHA-256 hash.
 ### Refusals
 
 When the server refuses a message, the answer is `refused` and the reason. The
-connection stays open.
+connection stays open. After `letters`, ask the player for others. After any other reason,
+don't send the same score again.
 
 ```text
 refused	malformed
@@ -125,10 +158,36 @@ refused	malformed
 | `too-long`  | is longer than 1024 bytes                                           |
 | `rules`     | has no valid rules version, or one above the game's in `src/games.js` |
 | `player`    | has a `player` that isn't an id, or a post without one              |
-| `letters`   | has other letters than three from A to Z                            |
+| `letters`   | has other letters than three from A to Z, or ones on the refused list in `src/letters.js` |
 | `score`     | has a score that isn't a whole number from 1 up                     |
 | `wave`      | has a `start_wave` or `wave` that can't be right                    |
 | `seconds`   | has no valid number of seconds                                      |
+| `too-high`  | has a score over the game's ceiling for its waves                   |
+| `too-fast`  | has a score made in less than the shortest time for its waves       |
+| `too-often` | comes from a player or an internet address that [sends too often](#limits-on-sending) |
+
+The server logs each refusal with the game id and the reason, such as `Refused a message
+for com.kc00l.obsi: too-high`. A log line never holds an id, an address or anything else
+that was sent. Cloudflare keeps these lines for a few days, in the Worker's **Logs**.
+
+### Limits on sending
+
+In 10 seconds, a player can send 10 messages, and 40 messages and new connections together
+can come from one internet address. For IPv6, one network (`/64`) counts as one address.
+The numbers are `PLAYER_LIMIT` and `ADDRESS_LIMIT` in `wrangler.jsonc`. Past them, a message
+is refused with `too-often`, and a new connection with HTTP status 429. Only the first
+refusal of each player or address in those 10 seconds is logged.
+
+The counts and the addresses are only in memory, never stored or logged. The server sleeps
+(hibernates) when nobody has sent anything for 10 seconds, and then it forgets them:
+
+- The counts lose nothing, because their 10 seconds are over by then. That is why the
+  limits aren't for an hour or a day: anyone could reset those by waiting for a quiet moment.
+- A connection that was open while the server slept has no known address any more. From
+  then on it has a limit of its own. Opening many such connections counts for the address.
+- The limits slow a flood down, but don't stop a patient one: 40 messages every 10 seconds
+  can still use up the day's free plan. Then the server is off until midnight UTC, and
+  nothing is charged.
 
 ### Idle connections
 
@@ -211,6 +270,8 @@ error until the next day. The limits are on Cloudflare's pages for
 - `src/games.js`: the games and their settings
 - `src/worker.js`: hands each connection to its game's leaderboard
 - `src/leaderboard.js`: one game's scores and connections
+- `src/checks.js`, `src/letters.js`: which scores and letters are refused
+- `src/limits.js`: how often someone can send
 - `src/messages.js`: reads what games send and writes the answers
 - `dev/`: made-up scores and a look at the entries, for your own machine only
 
