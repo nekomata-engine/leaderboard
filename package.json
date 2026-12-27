@@ -1,0 +1,16 @@
+{
+  "name": "leaderboard",
+  "private": true,
+  "description": "Online leaderboards for Nekomata games",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "wrangler dev dev/worker.js",
+    "fill": "node dev/fill.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

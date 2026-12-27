@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "leaderboard",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "dev": { "port": 8787 },
+  "durable_objects": {
+    "bindings": [{ "name": "LEADERBOARDS", "class_name": "Leaderboard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Leaderboard"] }],
+  "vars": {
+    // How long a connection may say nothing before the server closes it
+    "IDLE_SECONDS": 30
+  }
+}
