@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { unstable_startWorker } from "wrangler";
 
 // Wrangler would ask a Cloudflare server where this machine is
@@ -5,6 +8,11 @@ process.env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
 
 export const GAME = "com.kc00l.obsi";
 export const RULES = 2;
+
+/** A made-up key, for the servers that the tests start. */
+export const ADMIN_KEY = "made-up-key-for-the-tests-0123456789";
+
+const SCORES = fileURLToPath(new URL("../bin/scores.js", import.meta.url));
 
 /** @param {string} name of a made-up player, whose id follows from it */
 export const playerId = (name) => Buffer.from(name.padEnd(16, "-")).toString("hex");
@@ -23,15 +31,24 @@ export const postOf = (name, fields) => ({
 /**
  * Starts the server in Cloudflare's local runtime, with empty lists.
  *
- * @param {{ idleSeconds?: number, keepLog?: boolean }} [options] `keepLog` makes `log()` return what the server logs
+ * @param {object} [options]
+ * @param {number} [options.idleSeconds]
+ * @param {boolean} [options.keepLog] makes `log()` return what the server logs
+ * @param {string} [options.adminKey] the server has none without it
+ * @param {string} [options.folder] where to keep the scores, so that another server can go on with them
  */
-export async function startServer({ idleSeconds = 30, keepLog = false } = {}) {
+export async function startServer({ idleSeconds = 30, keepLog = false, adminKey, folder } = {}) {
   const log = keepLog ? captureOutput() : undefined;
   const worker = await unstable_startWorker({
     config: "wrangler.jsonc",
     entrypoint: "dev/worker.js",
-    bindings: { IDLE_SECONDS: { type: "json", value: idleSeconds } },
-    dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: keepLog ? "log" : "error", watch: false },
+    // A file that does not exist, or wrangler reads the key in .dev.vars. An empty list does not stop it.
+    envFiles: ["test/none.env"],
+    bindings: {
+      IDLE_SECONDS: { type: "json", value: idleSeconds },
+      ...(adminKey !== undefined && { ADMIN_KEY: { type: "secret_text", value: adminKey } }),
+    },
+    dev: { server: { port: 0 }, inspector: false, persist: folder ?? false, logLevel: keepLog ? "log" : "error", watch: false },
   });
   const url = await worker.url;
 
@@ -56,7 +73,27 @@ export async function startServer({ idleSeconds = 30, keepLog = false } = {}) {
     entries: async () => (await fetch(new URL(`dev/entries/${GAME}`, url))).json(),
 
     get: (path) => fetch(new URL(path, url)),
+
+    /** Runs the maintainer's command on this server, with the right key. */
+    scores: (...args) => runScores([...args, "--server", url.origin], { ADMIN_KEY: adminKey }),
+
+    origin: url.origin,
   };
+}
+
+/**
+ * Runs the maintainer's command, away from this repository's `.dev.vars`.
+ *
+ * @param {string[]} args
+ * @param {Record<string, string>} env all that the command gets
+ * @returns {Promise<{ code: number, out: string, err: string }>}
+ */
+export function runScores(args, env = {}, cwd = tmpdir()) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [SCORES, ...args], { env, cwd }, (error, out, err) => {
+      resolve({ code: error ? error.code : 0, out, err });
+    });
+  });
 }
 
 /** @returns {string[]} what this process prints from now on: wrangler prints the server's log here */
