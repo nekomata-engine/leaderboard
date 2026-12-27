@@ -6,18 +6,39 @@ process.env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
 export const GAME = "com.kc00l.obsi";
 export const RULES = 2;
 
-/** Starts the server in Cloudflare's local runtime, with empty lists. */
-export async function startServer({ idleSeconds = 30 } = {}) {
+/** @param {string} name of a made-up player, whose id follows from it */
+export const playerId = (name) => Buffer.from(name.padEnd(16, "-")).toString("hex");
+
+/**
+ * What a game sends to post a run's score.
+ *
+ * @param {string} name of a made-up player
+ * @param {object} fields only the ones that matter to the test
+ */
+export const postOf = (name, fields) => ({
+  type: "post", rules: RULES, player: playerId(name), letters: "AAA", score: 1, start_wave: 1, wave: 1, seconds: 60,
+  ...fields,
+});
+
+/**
+ * Starts the server in Cloudflare's local runtime, with empty lists.
+ *
+ * @param {{ idleSeconds?: number, keepLog?: boolean }} [options] `keepLog` makes `log()` return what the server logs
+ */
+export async function startServer({ idleSeconds = 30, keepLog = false } = {}) {
+  const log = keepLog ? captureOutput() : undefined;
   const worker = await unstable_startWorker({
     config: "wrangler.jsonc",
     entrypoint: "dev/worker.js",
     bindings: { IDLE_SECONDS: { type: "json", value: idleSeconds } },
-    dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: "error", watch: false },
+    dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: keepLog ? "log" : "error", watch: false },
   });
   const url = await worker.url;
 
   return {
     stop: () => worker.dispose(),
+
+    log: () => log.join(""),
 
     connect: (path = GAME) => connect(new URL(path, url)),
 
@@ -31,8 +52,24 @@ export async function startServer({ idleSeconds = 30 } = {}) {
       if (!response.ok) throw new Error(`filling the list: ${response.status}`);
     },
 
+    /** @returns {Promise<object[]>} everything the server keeps */
+    entries: async () => (await fetch(new URL(`dev/entries/${GAME}`, url))).json(),
+
     get: (path) => fetch(new URL(path, url)),
   };
+}
+
+/** @returns {string[]} what this process prints from now on: wrangler prints the server's log here */
+function captureOutput() {
+  const printed = [];
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write;
+    stream.write = (chunk, ...rest) => {
+      printed.push(String(chunk));
+      return write.call(stream, chunk, ...rest);
+    };
+  }
+  return printed;
 }
 
 /** @returns {Promise<{ ask, close, closed }>} rejects when the server refuses the connection */

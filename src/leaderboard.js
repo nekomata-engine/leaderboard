@@ -5,6 +5,23 @@ import { listAnswer, readRequest, refusedAnswer, Refusal } from "./messages.js";
 const LIST_SIZE = 10;
 
 /**
+ * What each type of message changes before it's answered with the list. A type
+ * that isn't here changes nothing.
+ *
+ * @type {Record<string, (leaderboard: Leaderboard, request: import("./messages.js").Request) => void>}
+ * with the hash of the player's id in `player`
+ */
+const CHANGES = {
+  post: (leaderboard, { player, rules, run }) => leaderboard.save({ player, rules, ...run, date: Date.now() }),
+};
+
+/** @param {string} id a player's id. Only this hash of it is ever stored or logged. */
+async function hash(id) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
  * @typedef {object} Entry
  * @property {string} player hash of the player's id
  * @property {number} rules the rules version the score was made under
@@ -37,7 +54,7 @@ export class Leaderboard extends DurableObject {
         date INTEGER NOT NULL,
         PRIMARY KEY (player, rules)
       );
-      CREATE INDEX IF NOT EXISTS best_first ON entries (rules, score DESC, date);
+      CREATE INDEX IF NOT EXISTS best_first ON entries (rules, score DESC, date, player);
     `);
   }
 
@@ -50,7 +67,7 @@ export class Leaderboard extends DurableObject {
 
   async webSocketMessage(socket, message) {
     await this.keepOpen(socket);
-    socket.send(this.answer(message));
+    socket.send(await this.answer(message));
   }
 
   /** Answers a game that closes its connection, so that both sides see a clean end. */
@@ -77,10 +94,13 @@ export class Leaderboard extends DurableObject {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(closeAt);
   }
 
-  answer(message) {
+  /** @returns {Promise<string>} */
+  async answer(message) {
     try {
-      const { rules } = readRequest(message, GAMES[this.ctx.id.name].rules);
-      return listAnswer(this.best(rules));
+      const request = readRequest(message, GAMES[this.ctx.id.name].rules);
+      if (request.player) request.player = await hash(request.player);
+      CHANGES[request.type]?.(this, request);
+      return listAnswer(this.best(request.rules), request.player && this.place(request.player, request.rules));
     } catch (error) {
       if (error instanceof Refusal) return refusedAnswer(error.message);
       throw error;
@@ -90,14 +110,44 @@ export class Leaderboard extends DurableObject {
   /** @param {number} rules */
   best(rules) {
     return this.sql
-      .exec("SELECT letters, score FROM entries WHERE rules = ? ORDER BY score DESC, date LIMIT ?", rules, LIST_SIZE)
+      .exec("SELECT letters, score FROM entries WHERE rules = ? ORDER BY score DESC, date, player LIMIT ?", rules, LIST_SIZE)
       .toArray();
   }
 
-  /** @param {Entry} entry replaces the player's entry under the same rules */
+  /** @returns {Entry[]} every entry, under all rules */
+  entries() {
+    return this.sql
+      .exec("SELECT player, rules, letters, score, start_wave AS startWave, wave, seconds, date FROM entries")
+      .toArray();
+  }
+
+  /**
+   * @param {string} player hash of the player's id
+   * @param {number} rules
+   * @returns {{ rank: number, score: number } | undefined} nothing for a player without an entry
+   */
+  place(player, rules) {
+    return this.sql
+      .exec(
+        `SELECT own.score, 1 + (
+           SELECT COUNT(*) FROM entries
+           WHERE rules = own.rules AND score >= own.score
+             AND (score > own.score OR (date, player) < (own.date, own.player))
+         ) AS rank
+         FROM entries AS own WHERE own.player = ? AND own.rules = ?`,
+        player, rules,
+      )
+      .toArray()[0];
+  }
+
+  /** @param {Entry} entry counts only when it beats the player's score under the same rules */
   save(entry) {
     this.sql.exec(
-      "INSERT OR REPLACE INTO entries (player, rules, letters, score, start_wave, wave, seconds, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO entries (player, rules, letters, score, start_wave, wave, seconds, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (player, rules) DO UPDATE SET
+         letters = excluded.letters, score = excluded.score, start_wave = excluded.start_wave,
+         wave = excluded.wave, seconds = excluded.seconds, date = excluded.date
+       WHERE excluded.score > entries.score`,
       entry.player, entry.rules, entry.letters, entry.score, entry.startWave, entry.wave, entry.seconds, entry.date,
     );
   }

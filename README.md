@@ -29,6 +29,9 @@ For another game or port, add them: `npm run fill -- com.example.game 8788`. Thi
 works only on your own machine: the code that takes made-up scores is in `dev/`,
 which is never uploaded.
 
+To see everything the server keeps, open
+<http://localhost:8787/dev/entries/com.kc00l.obsi>. That address is in `dev/` too.
+
 To use another port for the server, run `npm start -- --port 8788`.
 
 ## Add a game
@@ -72,7 +75,40 @@ one comes first. A list without scores is only the first line.
 list
 entry	1	NEK	48000
 entry	2	OMA	44250
+own	37	12000
 ```
+
+To get the player's own place too, add `player`, their [id](#who-a-player-is). A player
+with an entry, in the top 10 or below it, gets the last line: `own`, their rank and
+their score.
+
+### Post a score
+
+```json
+{
+  "type": "post", "rules": 2, "player": "3f9c0d1e5a7b48268c1d2e3f4a5b6c7d", "letters": "NEK",
+  "score": 48000, "start_wave": 1, "wave": 14, "seconds": 612
+}
+```
+
+| Field        | Value                                                |
+| ------------ | ---------------------------------------------------- |
+| `player`     | the player's [id](#who-a-player-is)                  |
+| `letters`    | three letters from A to Z                            |
+| `score`      | a whole number from 1 up                             |
+| `start_wave` | the wave the run started from, a whole number from 1 |
+| `wave`       | the wave the run reached, `start_wave` or later      |
+| `seconds`    | how long the run took, 0 or more                     |
+
+A player has one entry for each rules version: their best score. A score that isn't
+better changes nothing, the letters included. The answer is the same as for the list,
+with `own`.
+
+### Who a player is
+
+The game makes a random id of 32 characters, `0` to `9` and `a` to `f`, and keeps it.
+It works as a password: whoever knows it can change that player's entry. So the server
+never sends an id to anyone, and stores and logs only its SHA-256 hash.
 
 ### Refusals
 
@@ -88,6 +124,11 @@ refused	malformed
 | `malformed` | isn't a JSON text message of a known `type`                         |
 | `too-long`  | is longer than 1024 bytes                                           |
 | `rules`     | has no valid rules version, or one above the game's in `src/games.js` |
+| `player`    | has a `player` that isn't an id, or a post without one              |
+| `letters`   | has other letters than three from A to Z                            |
+| `score`     | has a score that isn't a whole number from 1 up                     |
+| `wave`      | has a `start_wave` or `wave` that can't be right                    |
+| `seconds`   | has no valid number of seconds                                      |
 
 ### Idle connections
 
@@ -110,7 +151,7 @@ as a game does. No Cloudflare account is needed.
 - `src/worker.js`: hands each connection to its game's leaderboard
 - `src/leaderboard.js`: one game's scores and connections
 - `src/messages.js`: reads what games send and writes the answers
-- `dev/`: made-up scores, for your own machine only
+- `dev/`: made-up scores and a look at the entries, for your own machine only
 
 ## License
 

@@ -5,9 +5,32 @@ const MAX_BYTES = 1024;
 export class Refusal extends Error {}
 
 /**
+ * @typedef {object} Run a posted score and what it was made with
+ * @property {string} letters
+ * @property {number} score
+ * @property {number} startWave
+ * @property {number} wave the wave reached
+ * @property {number} seconds how long the run took
+ */
+
+/**
+ * @typedef {object} Request
+ * @property {string} type a key of READERS
+ * @property {number} rules
+ * @property {string} [player] the player's id, which works as a password: hash it before anything else
+ * @property {Run} [run] only in a post
+ */
+
+/** @type {Record<string, (message: object) => Partial<Request>>} the fields of each type of message */
+const READERS = {
+  list: ({ player }) => (player === undefined ? {} : { player: readPlayer(player) }),
+  post: (message) => ({ player: readPlayer(message.player), run: readRun(message) }),
+};
+
+/**
  * @param {string | ArrayBuffer} message
  * @param {number} currentRules the game's current rules version
- * @returns {{ type: "list", rules: number }}
+ * @returns {Request}
  * @throws {Refusal} with the reason, one word
  */
 export function readRequest(message, currentRules) {
@@ -23,16 +46,41 @@ export function readRequest(message, currentRules) {
   } catch {
     throw new Refusal("malformed");
   }
-  if (request?.type !== "list") throw new Refusal("malformed");
+  const type = request?.type;
+  if (typeof type !== "string" || !Object.hasOwn(READERS, type)) throw new Refusal("malformed");
 
-  const { type, rules } = request;
-  if (!Number.isInteger(rules) || rules < 1 || rules > currentRules) throw new Refusal("rules");
-  return { type, rules };
+  const { rules } = request;
+  if (!isCount(rules) || rules > currentRules) throw new Refusal("rules");
+  return { type, rules, ...READERS[type](request) };
 }
 
-/** @param {{ letters: string, score: number }[]} entries best first */
-export function listAnswer(entries) {
-  return ["list", ...entries.map(({ letters, score }, i) => `entry\t${i + 1}\t${letters}\t${score}`)].join("\n");
+/** Whether a value is a whole number from 1 up. */
+function isCount(value) {
+  return Number.isSafeInteger(value) && value >= 1;
+}
+
+function readPlayer(player) {
+  if (typeof player !== "string" || !/^[0-9a-f]{32}$/.test(player)) throw new Refusal("player");
+  return player;
+}
+
+/** @returns {Run} */
+function readRun({ letters, score, start_wave: startWave, wave, seconds }) {
+  if (typeof letters !== "string" || !/^[A-Z]{3}$/.test(letters)) throw new Refusal("letters");
+  if (!isCount(score)) throw new Refusal("score");
+  if (!isCount(startWave) || !isCount(wave) || wave < startWave) throw new Refusal("wave");
+  if (!Number.isFinite(seconds) || seconds < 0) throw new Refusal("seconds");
+  return { letters, score, startWave, wave, seconds };
+}
+
+/**
+ * @param {{ letters: string, score: number }[]} entries best first
+ * @param {{ rank: number, score: number }} [own] the place of the player who asked
+ */
+export function listAnswer(entries, own) {
+  const lines = ["list", ...entries.map(({ letters, score }, i) => `entry\t${i + 1}\t${letters}\t${score}`)];
+  if (own) lines.push(`own\t${own.rank}\t${own.score}`);
+  return lines.join("\n");
 }
 
 /** @param {string} reason */
