@@ -66,3 +66,13 @@ test("letters on the refused list are refused, and the same player can send othe
   }
   assert.match(await game.ask(postOf("rob", { letters: "ROB", score: 700 })), /\tROB\t700\n/);
 });
+
+test("mypong's Matches count as one wave, with a ceiling and a shortest time of their own", async () => {
+  const mypong = await server.connect("com.kc00l.mypong");
+  const match = { rules: 1, wave: 1, seconds: 30 };
+  assert.equal(await mypong.ask(postOf("pon", { ...match, score: 20_001 })), "refused\ttoo-high");
+  assert.equal(await mypong.ask(postOf("pon", { ...match, seconds: 29, score: 900 })), "refused\ttoo-fast");
+  assert.equal(await mypong.ask(postOf("pon", { ...match, wave: 2, score: 900 })), "refused\twave");
+  assert.match(await mypong.ask(postOf("pon", { ...match, score: 20_000 })), /\nown\t1\t20000$/);
+  await mypong.close();
+});

@@ -94,6 +94,17 @@ wrong.
 - **3 seconds a wave.** With every enemy removed as soon as the ship can fire, a wave
   still takes 3.8 seconds or more. The fastest simulated one took 16.6.
 
+### Where mypong's numbers come from
+
+A run is one Match against the CPU opponent. It has no waves, so it always sends wave 1.
+
+- **30 seconds a Match.** Nine Misses end it. Each comes at least 3.6 seconds after the last:
+  1 second before the Serve, 1.8 for the Ball to reach a Paddle, and 0.8 after the Miss.
+- **20,000 Points.** A Return is worth 10 Points at most, and a Match has no limit, because a
+  Rally can go on. In 72 simulated Matches between two CPU opponents, the best had 900 Points,
+  and none made more than 3 a second. 20,000 takes 2,000 Returns that all count in full: at
+  3 a second, nearly two hours.
+
 ## What goes over the connection
 
 A game connects to `/<game id>`, such as `ws://localhost:8787/com.kc00l.obsi`. A
