@@ -15,8 +15,14 @@ before(async () => {
 });
 after(() => server.stop());
 
-/** Waits until the counts of the tests before are over. */
-const nextWindow = () => wait(WINDOW + 200);
+/** Waits until the counts of the tests before are over. Someone else sends meanwhile, or the server would sleep. */
+async function nextWindow() {
+  await wait(WINDOW / 2);
+  const other = await server.connect(GAME, "192.0.2.99");
+  await other.ask(LIST);
+  await other.close();
+  await wait(WINDOW / 2 + 200);
+}
 
 test("a player who sends too often is refused from every address, and others aren't", async () => {
   const game = await server.connect(GAME, "192.0.2.1");
@@ -79,22 +85,27 @@ test("a flood is logged once, and no address ever is", async () => {
   assert.doesNotMatch(server.log(), /192\.0\.2|198\.51|203\.0|2001:/);
 });
 
-test("an address has a limit for the whole day, which sleeping doesn't reset", { timeout: 60_000 }, async () => {
+test("an address has a limit for the whole day, until the server sleeps", { timeout: 60_000 }, async () => {
   const guarded = await startServer({ addressDayLimit: 5, keepLog: true });
   const address = "2001:db8:0:9::1";
   try {
     const game = await guarded.connect(GAME, address);
     for (let i = 0; i < 2; i++) assert.match(await game.ask(LIST), /^list/);
-    await wait(SLEEP);
-    const later = await guarded.connect(GAME, "2001:db8:0:9::2");
-    assert.match(await later.ask(LIST), /^list/);
-    for (let i = 0; i < 3; i++) assert.equal(await later.ask(LIST), TOO_OFTEN);
+    for (let i = 0; i < 2; i++) { // twice 6 seconds: past a window of 10 seconds, without a sleep
+      await wait(6000);
+      assert.match(await game.ask(LIST), /^list/);
+    }
+    for (let i = 0; i < 3; i++) assert.equal(await game.ask(LIST), TOO_OFTEN);
     await assert.rejects(guarded.connect(GAME, address), /refused/, "a new connection");
     const other = await guarded.connect(GAME, "2001:db8:0:a::1");
     assert.match(await other.ask(LIST), /^list/, "another address");
     await wait(500); // the log arrives a moment later
     assert.equal(guarded.log().match(/Refused .* too-often/g).length, 1);
     assert.doesNotMatch(guarded.log(), /2001:/);
+
+    await wait(SLEEP);
+    const later = await guarded.connect(GAME, address);
+    assert.match(await later.ask(LIST), /^list/, "after a sleep");
   } finally {
     await guarded.stop();
   }
@@ -121,7 +132,6 @@ test("a message that changes nothing writes nothing", async () => {
     const game = await guarded.connect();
     const post = postOf("ann", { letters: "ANN", score: 500 });
     await game.ask(post);
-    await wait(1500); // the count for the day is written a second later
     assert.ok((await guarded.usage()).written > 0, "a new entry");
     const change = { rules: RULES, player: playerId("ann") };
     const unknown = { rules: RULES, player: playerId("ben") };

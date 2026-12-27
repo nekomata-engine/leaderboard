@@ -81,11 +81,14 @@ export async function startServer({
       if (!response.ok) throw new Error(`filling the list: ${response.status}`);
     },
 
-    /** @returns {Promise<object[]>} everything the server keeps */
+    /** @returns {Promise<object[]>} every entry, with all its fields */
     entries: async () => (await fetch(new URL(`dev/entries/${GAME}`, url))).json(),
 
     /** @returns {Promise<{ read: number, written: number }>} rows that the server used since the last time */
     usage: async () => (await fetch(new URL(`dev/usage/${GAME}`, url))).json(),
+
+    /** @returns {Promise<Record<string, any[]>>} all that the server stores, by table */
+    stored: async () => (await fetch(new URL(`dev/stored/${GAME}`, url))).json(),
 
     get: (path) => fetch(new URL(path, url)),
 

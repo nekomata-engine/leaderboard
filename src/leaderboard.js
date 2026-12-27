@@ -2,8 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { moderate } from "./admin.js";
 import { checkLetters, checkRun } from "./checks.js";
 import { GAMES } from "./games.js";
-import { hash, KeyedHash } from "./hash.js";
-import { DayLimit, Limits, network, TooOften } from "./limits.js";
+import { hash } from "./hash.js";
+import { DAY, Limits, network, SHORT, TooOften } from "./limits.js";
 import { listAnswer, readRequest, refusedAnswer, Refusal } from "./messages.js";
 import { Moderation } from "./moderation.js";
 
@@ -50,8 +50,9 @@ const CHANGES = {
  * comes from is the exception: sleeping forgets it, and waking closes the connection.
  */
 export class Leaderboard extends DurableObject {
-  limits = new Limits();
-  /** @type {WeakMap<WebSocket, string>} where each connection comes from, as a keyed hash of its address */
+  limits = new Limits(SHORT);
+  dayLimits = new Limits(DAY);
+  /** @type {WeakMap<WebSocket, string>} the internet address, or IPv6 network, of each connection. Never stored or logged */
   sources = new WeakMap();
 
   constructor(ctx, env) {
@@ -71,9 +72,7 @@ export class Leaderboard extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS best_first ON entries (rules, score DESC, date, player);
     `);
-    this.keyedHash = new KeyedHash(this.sql);
-    this.moderation = new Moderation(this.sql, this.keyedHash);
-    this.dayLimit = new DayLimit(this.sql);
+    this.moderation = new Moderation(this.sql);
     // Any connection that exists already is one from before the server slept
     for (const socket of ctx.getWebSockets()) socket.close(1000, "idle");
   }
@@ -85,7 +84,7 @@ export class Leaderboard extends DurableObject {
 
   async fetch(request) {
     const { 0: client, 1: server } = new WebSocketPair();
-    const source = await this.keyedHash.of(`address ${network(request.headers.get("CF-Connecting-IP") ?? "")}`);
+    const source = network(request.headers.get("CF-Connecting-IP") ?? "");
     try {
       this.countSource(source);
       if (this.countOpen(source) >= this.env.CONNECTION_LIMIT) throw new Refusal("too-many");
@@ -132,7 +131,7 @@ export class Leaderboard extends DurableObject {
   /** Counts a message or a new connection for where it comes from. */
   countSource(source) {
     this.limits.count(source, this.env.ADDRESS_LIMIT);
-    this.dayLimit.count(source, this.env.ADDRESS_DAY_LIMIT);
+    this.dayLimits.count(source, this.env.ADDRESS_DAY_LIMIT);
   }
 
   /** @returns {number} how many connections from there are open */

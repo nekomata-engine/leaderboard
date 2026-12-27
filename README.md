@@ -226,39 +226,40 @@ Cloudflare keeps these lines for a few days, in the Worker's **Logs**.
 | -------------------- | -------------------- | ------ | -------------------- |
 | Messages             | a player, 10 seconds | 10     | `PLAYER_LIMIT`       |
 | Messages and new connections | an address, 10 seconds | 40 | `ADDRESS_LIMIT`  |
-| Messages and new connections | an address, a day | 2,000 | `ADDRESS_DAY_LIMIT` |
+| Messages and new connections | an address, 24 hours without a sleep | 2,000 | `ADDRESS_DAY_LIMIT` |
 | Open connections     | an address           | 10     | `CONNECTION_LIMIT`   |
 
-An address is an internet address. For IPv6, one network (`/64`) counts as one address. A
-day is from midnight to midnight UTC, as for the [free plan](#the-free-plans-limits).
+An address is an internet address. For IPv6, one network (`/64`) counts as one address.
 
 Past a limit, a message is refused with `too-often`, and a new connection with HTTP status
 429. Only the first refusal of each player or address in a window is logged. A connection
 refused because too many are open is always logged, with the reason `too-many`.
 
-The server sleeps (hibernates) when nobody has sent anything for 10 seconds:
+The counts and the addresses are only in memory. Neither an address nor anything made from
+it, such as a hash, is ever stored or logged. So the server forgets them when it sleeps
+(hibernates), once nobody has sent anything for 10 seconds:
 
-- The counts of 10 seconds are only in memory, and sleeping forgets them. They are over by
-  then.
-- The day's counts are stored, or anyone could reset them by waiting for a quiet moment.
-  An address is stored only as a hash made with a random key that never leaves the storage.
-  It's never logged. The first message or connection of a new day deletes the counts of the
-  days before.
+- The counts of 10 seconds lose nothing, because they are over by then.
+- **The count of 24 hours starts again from zero.** It stops a program that sends without a
+  pause, or while others keep the server awake. It doesn't stop someone who waits for a
+  quiet moment after every 2,000 messages. [The free plan's limits](#the-free-plans-limits)
+  says what they can use up.
 - Sleeping forgets which connection comes from which address. So when the server wakes, it
   closes every connection from before, as [idle](#idle-connections). A message sent on one
   gets no answer: send it again on a new connection.
 
-2,000 a day is generous for a home. OBSI opens a connection and sends a message every 30
-seconds while its High scores screen is open, so that screen can stay open for over 8
-hours. Or 1,000 runs can post a score. A school or a phone network where many players share
-one address can reach the limit. Their games then keep what they have to send for later.
+2,000 is generous for a home. OBSI opens a connection and sends a message every 30 seconds
+while its High scores screen is open, so even a server that never sleeps lets that screen
+stay open for over 8 hours, or 1,000 runs post a score. A school or a phone network where
+many players share one address can reach the limit. Their games then keep what they have to
+send for later.
 
 ### Idle connections
 
 The server closes a connection that sends nothing for 30 seconds, with code 1000 and
 the reason `idle`, or sooner if the server slept meanwhile. The time is `IDLE_SECONDS` in
-`wrangler.jsonc`. The server uses
-WebSocket hibernation, so an open connection that says nothing doesn't keep it running.
+`wrangler.jsonc`. The server uses WebSocket hibernation, so an open connection that says
+nothing doesn't keep it running.
 
 ## Look after the scores
 
@@ -408,15 +409,20 @@ Measured on the local server, in rows:
 | a better score                      | the same                          | 2       |
 | a post or letters that change nothing | the same                        | 0       |
 
-Two more things write a row: the day's count of an address, at most once a second while it
-sends, and the timer that closes idle connections, about once for each connection.
+The timer that closes idle connections writes a row too, about once for each connection.
 
-The worst that one address can do in a day is to post 1,999 scores for new players, each
-lower than the last. From an empty list, that read 2.0 million rows and wrote 6,000, and the
-day's counts add at most 2,000. That is 40% and 8% of the free plan. Each entry already in the
-list, if it's above the new ones, adds 1,999 rows read. So **from about 1,500 entries on, one
-address can still use up the day's reads**, and so can several addresses together at any
-time. The server is then off until midnight UTC.
+The limits slow down one address, but **one patient address can use up the day's free plan**.
+The costliest messages are scores for new players, each lower than the last:
+
+- From an empty list, 2,000 of them read 2.0 million rows and wrote 6,000. That is 40% and 6%
+  of the free plan, and all that an address can do while the server stays awake.
+- After 10 quiet seconds the address can go on. About 3,150 of these posts read 5 million
+  rows, the whole day's. At 40 messages every 10 seconds, that takes about 14 minutes with
+  the pause.
+- Each entry already in the list, if it's above the new ones, adds a row read to every post.
+  From about 1,500 entries on, the first 2,000 messages are enough, without a pause.
+
+The server is then off until midnight UTC. Several addresses together get there sooner.
 
 The limits can't stop someone who only opens connections: a refused one still counts as a
 request to the Worker, and 100,000 of them use up the day.
@@ -431,12 +437,13 @@ shows the rows used since the last time you opened it, without the timer's.
 - `src/leaderboard.js`: one game's scores and connections
 - `src/checks.js`, `src/letters.js`: which scores and letters are refused
 - `src/limits.js`: how often someone can send
-- `src/hash.js`: the hashes that stand for ids and addresses
+- `src/hash.js`: the hashes that stand for players' ids
 - `src/messages.js`: reads what games send and writes the answers
 - `src/admin.js`: checks the maintainer's key and reads what the command asks
 - `src/moderation.js`: lists, deletes and blocks
 - `bin/scores.js`: the maintainer's command
-- `dev/`: made-up scores, and a look at the entries and the rows used, for your own machine only
+- `dev/`: made-up scores, and a look at the entries, the rows used and all that is stored, for
+  your own machine only
 - `test/`: the tests, and `test/server.js`, which starts a server for them
 
 ## License

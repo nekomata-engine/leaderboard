@@ -110,3 +110,36 @@ test("with limits, blocks and the command together, nothing holds an id, its has
     await guarded.stop();
   }
 });
+
+test("no address, nor anything that follows from one, is stored or logged", async () => {
+  const guarded = await startServer({ keepLog: true, addressLimit: 6, connectionLimit: 2 });
+  const post = postOf("lee", { score: 500 });
+  try {
+    const first = await guarded.connect(GAME, "203.0.113.80");
+    await first.ask(post);
+    const { connections, ...before } = await guarded.stored();
+    assert.deepEqual(Object.keys(before).sort(), ["blocks", "entries", "reference_key", "values"]);
+    assert.equal(before.entries.length, 1);
+
+    // The same post from elsewhere changes no score, so any change would come from the address
+    for (const address of ["203.0.113.81", "2001:db8:0:5::1"]) {
+      const game = await guarded.connect(GAME, address);
+      await guarded.connect(GAME, address);
+      await assert.rejects(guarded.connect(GAME, address), /refused/, "one connection too many");
+      for (let i = 0; i < 3; i++) assert.match(await game.ask(post), /^list/);
+      assert.equal(await game.ask(post), "refused\ttoo-often");
+    }
+    await wait(1500); // in case something is stored or logged a moment later
+    const { connections: open, ...later } = await guarded.stored();
+    assert.deepEqual(later, before);
+    assert.equal(open.length, 5);
+    for (const carried of [...connections, ...open]) assert.deepEqual(Object.keys(carried), ["closeAt"]);
+
+    const refusals = [...guarded.log().matchAll(/Refused.*/g)].map(([line]) => line);
+    const each = [`Refused a connection for ${GAME}: too-many`, `Refused a message for ${GAME}: too-often`];
+    assert.deepEqual(refusals, [...each, ...each]);
+    assert.doesNotMatch(guarded.log(), /203\.0\.113|2001:/);
+  } finally {
+    await guarded.stop();
+  }
+});

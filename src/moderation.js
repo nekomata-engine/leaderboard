@@ -1,4 +1,5 @@
 import { REFERENCE_LENGTH } from "./admin.js";
+import { KeyedHash } from "./hash.js";
 
 /**
  * @typedef {object} Block
@@ -11,13 +12,10 @@ import { REFERENCE_LENGTH } from "./admin.js";
 
 /** Looks after one game's entries for the maintainer. */
 export class Moderation {
-  /**
-   * @param {SqlStorage} sql with the table `entries`
-   * @param {import("./hash.js").KeyedHash} keyedHash
-   */
-  constructor(sql, keyedHash) {
+  /** @param {SqlStorage} sql with the table `entries` */
+  constructor(sql) {
     this.sql = sql;
-    this.keyedHash = keyedHash;
+    this.keyedHash = new KeyedHash(sql);
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS blocks (
         reference TEXT PRIMARY KEY,

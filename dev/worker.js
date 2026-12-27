@@ -1,6 +1,6 @@
 /**
  * The server for your own machine: the real one, plus a way to put in entries, read them, and see
- * how many rows of the free plan the server uses.
+ * how many rows of the free plan the server uses and everything that it stores.
  * `wrangler deploy` never uploads this file, so nobody can do that online.
  */
 import worker from "../src/worker.js";
@@ -19,7 +19,7 @@ export class Leaderboard extends RealLeaderboard {
       this.cursors.push(cursor);
       return cursor;
     };
-    for (const part of [this, this.moderation, this.dayLimit]) part.sql = { exec };
+    for (const part of [this, this.moderation]) part.sql = { exec };
   }
 
   /** @returns {{ read: number, written: number }} rows since the last time this was asked */
@@ -29,15 +29,31 @@ export class Leaderboard extends RealLeaderboard {
     this.cursors = [];
     return rows;
   }
+
+  /** @returns {Promise<Record<string, any[]>>} all that outlives a sleep: tables, values and what connections carry */
+  async stored() {
+    const { sql } = this.ctx.storage;
+    // The runtime's own tables start with _
+    const names = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray();
+    const readable = (value) => (value instanceof ArrayBuffer ? [...new Uint8Array(value)] : value);
+    const rows = (name) => [...sql.exec(`SELECT * FROM "${name}"`).raw()].map((row) => row.map(readable));
+    const tables = names.map(({ name }) => [name, rows(name)]);
+    return {
+      ...Object.fromEntries(tables),
+      values: [...(await this.ctx.storage.list())],
+      connections: this.ctx.getWebSockets().map((socket) => socket.deserializeAttachment()),
+    };
+  }
 }
 
 export default {
   async fetch(request, env) {
-    const [, part, game] = new URL(request.url).pathname.match(/^\/dev\/(entries|usage)\/([^/]+)$/) ?? [];
+    const [, part, game] = new URL(request.url).pathname.match(/^\/dev\/(entries|usage|stored)\/([^/]+)$/) ?? [];
     if (!game || !["GET", "POST"].includes(request.method)) return worker.fetch(request, env);
     if (!isListed(game)) return new Response("Unknown game\n", { status: 404 });
     const leaderboard = env.LEADERBOARDS.getByName(game);
     if (part === "usage") return Response.json(await leaderboard.usage());
+    if (part === "stored") return Response.json(await leaderboard.stored());
     if (request.method === "GET") return Response.json(await leaderboard.entries());
     for (const entry of await request.json()) await leaderboard.save(entry);
     return new Response(null, { status: 204 });

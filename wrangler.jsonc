@@ -19,7 +19,7 @@
     "PLAYER_LIMIT": 10,
     // How many messages and new connections can come from one internet address in 10 seconds
     "ADDRESS_LIMIT": 40,
-    // How many of them can come from one internet address in a day, midnight to midnight UTC
+    // How many of them can come from one internet address in 24 hours, if the server never sleeps meanwhile
     "ADDRESS_DAY_LIMIT": 2000,
     // How many connections one internet address can have open
     "CONNECTION_LIMIT": 10

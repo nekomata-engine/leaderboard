@@ -1,4 +1,4 @@
-/** Hashes stand for what must not be kept as it is: a player's id, and an internet address. */
+/** Hashes stand for a player's id, which must not be kept as it is. */
 
 /** @returns {Promise<string>} in hexadecimal digits */
 export async function hash(text) {
