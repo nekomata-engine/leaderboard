@@ -95,6 +95,10 @@ export async function startServer({
     /** Runs the maintainer's command on this server, with the right key. */
     scores: (...args) => runScores([...args, "--server", url.origin], { ADMIN_KEY: adminKey }),
 
+    /** Runs its `clear`, and types an answer to its question. */
+    clear: (typed, ...args) =>
+      runScores(["clear", ...args, "--server", url.origin], { ADMIN_KEY: adminKey }, undefined, typed),
+
     origin: url.origin,
   };
 }
@@ -104,13 +108,17 @@ export async function startServer({
  *
  * @param {string[]} args
  * @param {Record<string, string>} env all that the command gets
+ * @param {string} [cwd]
+ * @param {string} [typed] what it reads, which then ends
  * @returns {Promise<{ code: number, out: string, err: string }>}
  */
-export function runScores(args, env = {}, cwd = tmpdir()) {
+export function runScores(args, env = {}, cwd = tmpdir(), typed = "") {
   return new Promise((resolve) => {
-    execFile(process.execPath, [SCORES, ...args], { env, cwd }, (error, out, err) => {
+    const command = execFile(process.execPath, [SCORES, ...args], { env, cwd }, (error, out, err) => {
       resolve({ code: error ? error.code : 0, out, err });
     });
+    command.stdin.on("error", () => {}); // it can end before it reads
+    command.stdin.end(typed);
   });
 }
 

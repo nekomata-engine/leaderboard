@@ -134,6 +134,26 @@ test("a player without an entry can be blocked", async () => {
   await game.close();
 });
 
+test("all the scores go at once, only after the right answer", async () => {
+  await server.fill([{ player: "ivy", letters: "IVY", score: 7 }, { player: "jay", letters: "JAY", score: 6 }, { player: "ivy", letters: "OLD", rules: 1 }]);
+  const before = await listed();
+  assert.ok(before.length >= 2);
+  for (const typed of ["", "\n", "y\n", "no\n"]) {
+    const { code, out, err } = await server.clear(typed);
+    assert.equal(code, 1, JSON.stringify(typed));
+    assert.match(out, /IVY[^]*JAY/, "it shows what would go");
+    assert.match(err, /Nothing is deleted/);
+  }
+  assert.deepEqual(await listed(), before);
+
+  const { code, out } = await server.clear("clear\n");
+  assert.equal(code, 0);
+  assert.match(out, new RegExp(`Deleted ${before.length}\n$`));
+  assert.deepEqual(await listed(), []);
+  assert.match((await server.scores("list", "--rules", "1")).out, /OLD/, "the scores under other rules stay");
+  assert.match((await server.clear("")).out, /empty already/);
+});
+
 test("blocks and references are still there after the server starts again", async () => {
   const folder = await mkdtemp(join(tmpdir(), "leaderboard-"));
   try {
