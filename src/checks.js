@@ -1,0 +1,28 @@
+/** The checks that stop careless fakes. A modified game can still send a believable score. */
+import { areRefused } from "./letters.js";
+import { Refusal } from "./messages.js";
+
+/**
+ * Refuses letters that nobody can sign with.
+ *
+ * @param {string} letters three from A to Z
+ * @throws {Refusal}
+ */
+export function checkLetters(letters) {
+  if (areRefused(letters)) throw new Refusal("letters");
+}
+
+/**
+ * Refuses letters nobody can sign with, and a score that the game's rules can't give.
+ *
+ * @param {import("./messages.js").Run} run
+ * @param {import("./games.js").Game} game
+ * @throws {Refusal}
+ */
+export function checkRun({ letters, score, startWave, wave, seconds }, { ceiling, secondsPerWave }) {
+  checkLetters(letters);
+  const waves = wave - startWave + 1;
+  const sumOfNumbers = (waves * (startWave + wave)) / 2;
+  if (score > waves * ceiling.perWave + sumOfNumbers * ceiling.perWaveNumber) throw new Refusal("too-high");
+  if (seconds < waves * secondsPerWave) throw new Refusal("too-fast");
+}

@@ -66,6 +66,7 @@ test("a change with something wrong in it is refused, and changes nothing", asyn
     [lettersOf("fay", undefined), "letters"],
     [lettersOf("fay", "fay"), "letters"],
     [lettersOf("fay", "FAYE"), "letters"],
+    [lettersOf("fay", "KKK"), "letters"],
     [{ ...lettersOf("fay", "NEW"), player: undefined }, "player"],
     [{ ...lettersOf("fay", "NEW"), rules: RULES + 1 }, "rules"],
     [{ ...removalOf("fay"), player: undefined }, "player"],

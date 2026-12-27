@@ -14,6 +14,12 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Leaderboard"] }],
   "vars": {
     // How long a connection may say nothing before the server closes it
-    "IDLE_SECONDS": 30
-  }
+    "IDLE_SECONDS": 30,
+    // How many messages a player can send in 10 seconds
+    "PLAYER_LIMIT": 10,
+    // How many messages and new connections can come from one internet address in 10 seconds
+    "ADDRESS_LIMIT": 40
+  },
+  // Keeps the server's own log lines. The others would hold details of each request
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

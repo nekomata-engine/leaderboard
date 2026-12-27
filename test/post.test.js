@@ -51,8 +51,8 @@ test("a player below the top 10 gets their own rank with the list and with a pos
 
 test("each rules version has its own list", async () => {
   const game = await server.connect();
-  const old = "list\nentry\t1\tFAY\t9999999\nown\t1\t9999999";
-  assert.equal(await game.ask(postOf("fay", { rules: 1, letters: "FAY", score: 9_999_999 })), old);
+  const old = "list\nentry\t1\tFAY\t99999\nown\t1\t99999";
+  assert.equal(await game.ask(postOf("fay", { rules: 1, letters: "FAY", score: 99_999 })), old);
   assert.doesNotMatch(await game.ask({ type: "list", rules: RULES, player: playerId("fay") }), /FAY|own/);
   assert.match(await game.ask(postOf("fay", { letters: "FAY", score: 95_000 })), /^list\nentry\t1\tFAY\t95000\n/);
   assert.equal(await game.ask({ type: "list", rules: 1, player: playerId("fay") }), old);
