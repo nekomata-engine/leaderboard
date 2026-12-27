@@ -6,6 +6,8 @@ import { GAME, playerId, postOf, RULES, startServer } from "./server.js";
 const LIST = { type: "list", rules: RULES };
 const TOO_OFTEN = "refused\ttoo-often";
 const WINDOW = 10_000;
+/** The server sleeps after 10 seconds in which nobody sends anything. */
+const SLEEP = 13_000;
 
 let server;
 before(async () => {
@@ -57,17 +59,81 @@ test("the addresses of one IPv6 network count as one", async () => {
   await Promise.all([one.close(), other.close()]);
 });
 
-test("a connection still has a limit after the server slept and forgot its address", { timeout: 40_000 }, async () => {
-  const game = await server.connect(GAME, "203.0.113.5");
-  await wait(13_000); // it sleeps after 10 seconds in which nobody sends anything
-  for (let i = 0; i < 8; i++) assert.match(await game.ask(LIST), /^list/);
-  assert.equal(await game.ask(LIST), TOO_OFTEN);
-  await game.close();
+test("a connection is closed once the server slept and forgot its address, and a new one works", { timeout: 40_000 }, async () => {
+  const [quiet, sender] = [await server.connect(GAME, "203.0.113.5"), await server.connect(GAME, "203.0.113.5")];
+  await sender.ask(LIST);
+  await wait(SLEEP);
+  await assert.rejects(sender.ask(LIST), /closed/, "a message from before the sleep");
+  assert.deepEqual(await sender.closed, { code: 1000, reason: "idle", wasClean: true });
+  assert.deepEqual(await quiet.closed, { code: 1000, reason: "idle", wasClean: true });
+
+  const again = await server.connect(GAME, "203.0.113.5");
+  assert.match(await again.ask(LIST), /^list/);
+  await again.close();
 });
 
 test("a flood is logged once, and no address ever is", async () => {
   await wait(500); // the log arrives a moment later
-  assert.equal(server.log().match(/Refused a message for com\.kc00l\.obsi: too-often/g).length, 3);
+  assert.equal(server.log().match(/Refused a message for com\.kc00l\.obsi: too-often/g).length, 2);
   assert.equal(server.log().match(/Refused a connection for com\.kc00l\.obsi: too-often/g).length, 1);
   assert.doesNotMatch(server.log(), /192\.0\.2|198\.51|203\.0|2001:/);
+});
+
+test("an address has a limit for the whole day, which sleeping doesn't reset", { timeout: 60_000 }, async () => {
+  const guarded = await startServer({ addressDayLimit: 5, keepLog: true });
+  const address = "2001:db8:0:9::1";
+  try {
+    const game = await guarded.connect(GAME, address);
+    for (let i = 0; i < 2; i++) assert.match(await game.ask(LIST), /^list/);
+    await wait(SLEEP);
+    const later = await guarded.connect(GAME, "2001:db8:0:9::2");
+    assert.match(await later.ask(LIST), /^list/);
+    for (let i = 0; i < 3; i++) assert.equal(await later.ask(LIST), TOO_OFTEN);
+    await assert.rejects(guarded.connect(GAME, address), /refused/, "a new connection");
+    const other = await guarded.connect(GAME, "2001:db8:0:a::1");
+    assert.match(await other.ask(LIST), /^list/, "another address");
+    await wait(500); // the log arrives a moment later
+    assert.equal(guarded.log().match(/Refused .* too-often/g).length, 1);
+    assert.doesNotMatch(guarded.log(), /2001:/);
+  } finally {
+    await guarded.stop();
+  }
+});
+
+test("an address can have only so many connections open", async () => {
+  const guarded = await startServer({ connectionLimit: 2 });
+  const address = "203.0.113.9";
+  try {
+    const first = await guarded.connect(GAME, address);
+    await guarded.connect(GAME, address);
+    await assert.rejects(guarded.connect(GAME, address), /refused/, "one too many");
+    await guarded.connect(GAME, "203.0.113.10");
+    await first.close();
+    await guarded.connect(GAME, address);
+  } finally {
+    await guarded.stop();
+  }
+});
+
+test("a message that changes nothing writes nothing", async () => {
+  const guarded = await startServer();
+  try {
+    const game = await guarded.connect();
+    const post = postOf("ann", { letters: "ANN", score: 500 });
+    await game.ask(post);
+    await wait(1500); // the count for the day is written a second later
+    assert.ok((await guarded.usage()).written > 0, "a new entry");
+    const change = { rules: RULES, player: playerId("ann") };
+    const unknown = { rules: RULES, player: playerId("ben") };
+    for (const message of [
+      post, { ...post, score: 400, letters: "LOW" }, { ...change, type: "letters", letters: "ANN" },
+      { ...unknown, type: "letters", letters: "BEN" }, { ...unknown, type: "remove" }, { ...change, type: "list" },
+    ]) {
+      await game.ask(message);
+      assert.equal((await guarded.usage()).written, 0, JSON.stringify(message));
+    }
+    await game.close();
+  } finally {
+    await guarded.stop();
+  }
 });

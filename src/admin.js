@@ -6,8 +6,10 @@ export const ADMIN_PATH = "/admin/";
 /** A shorter key counts as none, so that a careless one can't be guessed. */
 const MIN_KEY_LENGTH = 32;
 
+export const REFERENCE_LENGTH = 10;
+
 /** How a reference looks (`Moderation.reference`). */
-export const REFERENCE = /^[0-9a-f]{10}$/;
+export const REFERENCE = new RegExp(`^[0-9a-f]{${REFERENCE_LENGTH}}$`);
 
 /**
  * @typedef {object} Fields

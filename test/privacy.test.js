@@ -9,15 +9,22 @@ before(async () => {
 });
 after(() => server.stop());
 
-test("the log says why a score was refused, and nothing that the game sent", async () => {
+test("the log says why a message was refused, with the numbers of a run and nothing else that the game sent", async () => {
   const player = playerId("jan");
+  const run = "score 1, starting wave 1, wave 10, 600 seconds";
+  const refused = [
+    ["too-high", { score: 987_654_321 }, "score 987654321, starting wave 1, wave 10, 600 seconds"],
+    ["too-fast", { start_wave: 4, wave: 9, seconds: 4.26 }, "score 1, starting wave 4, wave 9, 4 seconds"],
+    ["wave", { start_wave: 11, wave: 8765 }, "score 1, starting wave 11, wave 8765, 600 seconds"],
+    ["letters", { letters: "KKK" }, run],
+    ["letters", { letters: "typed-letters" }],
+    ["score", { score: "typed-score" }],
+    ["wave", { wave: "typed-wave" }],
+    ["seconds", { seconds: "typed-seconds" }],
+    ["player", { player: "typed-player" }],
+  ];
   const game = await server.connect();
-  const refused = {
-    "too-high": { score: 987_654_321 }, "too-fast": { wave: 8765, seconds: 4 }, letters: { letters: "KKK" },
-    score: { score: "typed-score" }, wave: { wave: "typed-wave" }, seconds: { seconds: "typed-seconds" },
-    player: { player: "typed-player" },
-  };
-  for (const [reason, fields] of Object.entries(refused)) {
+  for (const [reason, fields] of refused) {
     assert.equal(await game.ask(postOf("jan", fields)), `refused\t${reason}`);
   }
   assert.equal(await game.ask("typed-text"), "refused\tmalformed");
@@ -27,10 +34,10 @@ test("the log says why a score was refused, and nothing that the game sent", asy
   await wait(500); // the log arrives a moment later
   const lines = server.log().split("\n").filter((line) => line.includes("Refused"));
   assert.deepEqual(
-    lines.map((line) => line.match(/Refused a message for com\.kc00l\.obsi: ([a-z-]+)$/)?.[1]),
-    [...Object.keys(refused), "malformed"],
+    lines.map((line) => line.match(/Refused a message for com\.kc00l\.obsi: (.*)$/)?.[1]),
+    [...refused.map(([reason, , numbers]) => (numbers ? `${reason} (${numbers})` : reason)), "malformed"],
   );
-  assert.doesNotMatch(server.log(), /987654321|8765|KKK|typed/);
+  assert.doesNotMatch(server.log(), /KKK|typed/);
   assert.doesNotMatch(server.log(), new RegExp(player));
 });
 

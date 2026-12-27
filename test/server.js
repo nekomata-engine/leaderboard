@@ -38,9 +38,12 @@ export const postOf = (name, fields) => ({
  * @param {string} [options.folder] where to keep the scores, so that another server can go on with them
  * @param {number} [options.playerLimit] without it, tests can send as often as they like
  * @param {number} [options.addressLimit]
+ * @param {number} [options.addressDayLimit]
+ * @param {number} [options.connectionLimit]
  */
 export async function startServer({
   idleSeconds = 30, keepLog = false, adminKey, folder, playerLimit = 1e6, addressLimit = 1e6,
+  addressDayLimit = 1e6, connectionLimit = 1e6,
 } = {}) {
   const log = keepLog ? captureOutput() : undefined;
   const worker = await unstable_startWorker({
@@ -52,6 +55,8 @@ export async function startServer({
       IDLE_SECONDS: { type: "json", value: idleSeconds },
       PLAYER_LIMIT: { type: "json", value: playerLimit },
       ADDRESS_LIMIT: { type: "json", value: addressLimit },
+      ADDRESS_DAY_LIMIT: { type: "json", value: addressDayLimit },
+      CONNECTION_LIMIT: { type: "json", value: connectionLimit },
       ...(adminKey !== undefined && { ADMIN_KEY: { type: "secret_text", value: adminKey } }),
     },
     dev: { server: { port: 0 }, inspector: false, persist: folder ?? false, logLevel: keepLog ? "log" : "error", watch: false },
@@ -78,6 +83,9 @@ export async function startServer({
 
     /** @returns {Promise<object[]>} everything the server keeps */
     entries: async () => (await fetch(new URL(`dev/entries/${GAME}`, url))).json(),
+
+    /** @returns {Promise<{ read: number, written: number }>} rows that the server used since the last time */
+    usage: async () => (await fetch(new URL(`dev/usage/${GAME}`, url))).json(),
 
     get: (path) => fetch(new URL(path, url)),
 

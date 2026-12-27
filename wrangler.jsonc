@@ -18,7 +18,11 @@
     // How many messages a player can send in 10 seconds
     "PLAYER_LIMIT": 10,
     // How many messages and new connections can come from one internet address in 10 seconds
-    "ADDRESS_LIMIT": 40
+    "ADDRESS_LIMIT": 40,
+    // How many of them can come from one internet address in a day, midnight to midnight UTC
+    "ADDRESS_DAY_LIMIT": 2000,
+    // How many connections one internet address can have open
+    "CONNECTION_LIMIT": 10
   },
   // Keeps the server's own log lines. The others would hold details of each request
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }

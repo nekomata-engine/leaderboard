@@ -36,6 +36,7 @@ test("removing takes away the player's entries, and only theirs", async () => {
   const answer = await game.ask(removalOf("cat"));
   assert.match(answer, /^list\nentry\t1\tDAN\t4500\n/);
   assert.doesNotMatch(answer, /CAT|own/);
+  assert.match(answer, /\nremoved$/, "the answer says what it answers");
   assert.deepEqual(await entriesSignedWith("CAT"), []);
   await game.close();
 });
@@ -52,9 +53,8 @@ test("after a removal the next score makes a new entry, even a lower one", async
 test("a player without an entry can send both, and gets the list", async () => {
   const game = await server.connect();
   const list = await game.ask({ type: "list", rules: RULES });
-  for (const message of [lettersOf("nobody", "NOB"), removalOf("nobody"), removalOf("nobody")]) {
-    assert.equal(await game.ask(message), list, message.type);
-  }
+  assert.equal(await game.ask(lettersOf("nobody", "NOB")), list);
+  for (let i = 0; i < 2; i++) assert.equal(await game.ask(removalOf("nobody")), `${list}\nremoved`);
   await game.close();
 });
 

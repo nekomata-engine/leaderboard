@@ -1,24 +1,24 @@
-import { hex } from "./hex.js";
-
-/** `REFERENCE` in `admin.js` says the same. */
-const REFERENCE_LENGTH = 10;
+import { REFERENCE_LENGTH } from "./admin.js";
 
 /**
  * @typedef {object} Block
  * @property {string} reference of the player
- * @property {string | null} letters of their entry under the newest rules when they were blocked, if they had one
+ * @property {string | null} letters of their entry under the newest rules when they were blocked, if they had one.
+ *   Forgotten when the player removes their entry
  * @property {number | null} score of that entry
  * @property {number} date in milliseconds since 1970
  */
 
 /** Looks after one game's entries for the maintainer. */
 export class Moderation {
-  /** @param {SqlStorage} sql with the table `entries` */
-  constructor(sql) {
+  /**
+   * @param {SqlStorage} sql with the table `entries`
+   * @param {import("./hash.js").KeyedHash} keyedHash
+   */
+  constructor(sql, keyedHash) {
     this.sql = sql;
+    this.keyedHash = keyedHash;
     this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS reference_key (id INTEGER PRIMARY KEY, key BLOB NOT NULL);
-      INSERT INTO reference_key SELECT 1, randomblob(32) WHERE NOT EXISTS (SELECT 1 FROM reference_key);
       CREATE TABLE IF NOT EXISTS blocks (
         reference TEXT PRIMARY KEY,
         letters TEXT,
@@ -92,6 +92,11 @@ export class Moderation {
     return this.sql.exec("SELECT 1 FROM blocks WHERE reference = ?", reference).toArray().length > 0;
   }
 
+  /** Keeps a block, if there is one, but not what the player's entry was. */
+  forgetEntry(reference) {
+    this.sql.exec("UPDATE blocks SET letters = NULL, score = NULL WHERE reference = ? AND score IS NOT NULL", reference);
+  }
+
   /** @returns {Promise<string | undefined>} the hash of the player's id, if they have an entry under any rules */
   async find(reference) {
     const players = this.sql.exec("SELECT DISTINCT player FROM entries").toArray().map(({ player }) => player);
@@ -101,17 +106,11 @@ export class Moderation {
 
   /**
    * The short name the maintainer uses for a player. It follows from the player
-   * alone, so it stays the same whatever happens to the entries. It's made with a
-   * random key that never leaves this storage: without it, nobody can work out a
-   * reference from an id, or check a guessed id against a reference.
+   * alone, so it stays the same whatever happens to the entries.
    *
    * @param {string} player hash of the player's id
    */
   async reference(player) {
-    this.key ??= crypto.subtle.importKey(
-      "raw", this.sql.exec("SELECT key FROM reference_key").one().key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-    );
-    const bytes = await crypto.subtle.sign("HMAC", await this.key, new TextEncoder().encode(player));
-    return hex(bytes).slice(0, REFERENCE_LENGTH);
+    return (await this.keyedHash.of(player)).slice(0, REFERENCE_LENGTH);
   }
 }

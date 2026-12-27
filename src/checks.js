@@ -13,14 +13,16 @@ export function checkLetters(letters) {
 }
 
 /**
- * Refuses letters nobody can sign with, and a score that the game's rules can't give.
+ * Refuses letters nobody can sign with, and a run that the game's rules can't give.
  *
  * @param {import("./messages.js").Run} run
  * @param {import("./games.js").Game} game
  * @throws {Refusal}
  */
-export function checkRun({ letters, score, startWave, wave, seconds }, { ceiling, secondsPerWave }) {
+export function checkRun({ letters, score, startWave, wave, seconds }, game) {
+  const { lastStartWave, lastWave, ceiling, secondsPerWave } = game;
   checkLetters(letters);
+  if (startWave > lastStartWave || wave > lastWave) throw new Refusal("wave");
   const waves = wave - startWave + 1;
   const sumOfNumbers = (waves * (startWave + wave)) / 2;
   if (score > waves * ceiling.perWave + sumOfNumbers * ceiling.perWaveNumber) throw new Refusal("too-high");

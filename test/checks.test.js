@@ -27,6 +27,21 @@ test("a score over the ceiling for its waves is refused", async () => {
   assert.equal(await game.ask(postOf("max", { wave: 12, score: 999_999_999 })), "refused\ttoo-high");
 });
 
+test("no claimed wave lets an absurd score in", async () => {
+  // OBSI unlocks waves 1 to 10 to start from, and the server takes runs up to wave 50
+  for (const waves of [
+    { start_wave: 1_700_000, wave: 1_700_000 }, { start_wave: 11, wave: 12 }, { start_wave: 1, wave: 51 },
+    { start_wave: 1, wave: 2000 }, { start_wave: 2 ** 52, wave: 2 ** 52 },
+  ]) {
+    const answer = await game.ask(postOf("max", { ...waves, score: 999_999_999, seconds: 1e9 }));
+    assert.equal(answer, "refused\twave", JSON.stringify(waves));
+  }
+  const longest = { start_wave: 1, wave: 50, seconds: 3600 };
+  assert.equal(await game.ask(postOf("max", { ...longest, score: 2_265_001 })), "refused\ttoo-high");
+  assert.match(await game.ask(postOf("max", { ...longest, score: 2_265_000 })), /\t2265000\n/);
+  assert.match(await game.ask(postOf("ten", { start_wave: 10, wave: 10, score: 36_000 })), /^list/, "the last wave to start from");
+});
+
 test("a score made faster than its waves can be played is refused", async () => {
   // OBSI: 3 seconds a wave, counting the one reached
   for (const { seconds, ...waves } of [

@@ -40,14 +40,18 @@ Add a line to `src/games.js` with the game's id, which is the `game_id` in its
 `_config`:
 
 ```js
-"com.example.game": { rules: 1, ceiling: { perWave: 10_000, perWaveNumber: 0 }, secondsPerWave: 5 },
+"com.example.game": {
+  rules: 1, lastStartWave: 1, lastWave: 100, ceiling: { perWave: 10_000, perWaveNumber: 0 }, secondsPerWave: 5,
+},
 ```
 
 `rules` is the game's rules version. Raise it when the scoring changes: scores made
 under other rules are kept, but they are in a list of their own. Raise it here before
 you publish the game that sends it.
 
-`ceiling` and `secondsPerWave` stop careless fakes. A run counts the waves from the one
+The other numbers stop careless fakes. `lastStartWave` is the last wave that a run can start
+from, and `lastWave` the last one that it can have reached. Without them, a claimed wave of
+a million would allow any score. A run counts the waves from the one
 it started from to the one it reached, both included:
 
 - its highest score is `perWave` for each of them, plus `perWaveNumber` times the number
@@ -55,7 +59,8 @@ it started from to the one it reached, both included:
 - its shortest time is `secondsPerWave` for each of them.
 
 Be generous: a real run that is refused is worse than a fake that gets in, and a modified
-game can send a believable score anyway. Every rules version uses the same numbers.
+game can send a believable score anyway. Every rules version uses the same numbers. The log
+[shows the numbers](#refusals) of each refused run, so you can see whether one is too low.
 
 The server refuses every game that isn't in this file.
 
@@ -63,7 +68,14 @@ The server refuses every game that isn't in this file.
 
 **No run by a person was available.** The numbers rest on OBSI's rules, and on simulated
 runs that a small program played in the game without a window. Compare them with real runs
-once there are some: `too-high` or `too-fast` in the log can mean that a number is wrong.
+once there are some: `too-high`, `too-fast` or `wave` in the log can mean that a number is
+wrong.
+
+- **Starts from wave 10 at most.** OBSI unlocks waves up to its first boss, which is
+  `Config.WAVES_PER_CYCLE` in its code.
+- **Reaches wave 50 at most**, the fifth boss. The best simulated run with a normal ship
+  reached wave 5, and wave 13 with a ship that can't be destroyed. No run can have more than
+  2,265,000 points this way, the ceiling from wave 1 to 50.
 
 - **30,000 points a wave.** In every wave but a boss's, the rules set a limit. If every
   hit counted for a record combo and a multi-kill, and every enemy dropped a powerup, wave
@@ -73,8 +85,8 @@ once there are some: `too-high` or `too-fast` in the log can mean that a number 
 - **Boss waves have no limit**, because the boss keeps calling enemies and a combo has no
   cap. The simulated player put off beating the boss to collect points, in 14 runs of one
   boss wave each. It made at most 9,586 points in wave 10, 10,924 in wave 20 and 25,840 in
-  wave 50, in 7 minutes and 18 seconds or less. A person who does this better, or for much longer, could
-  reach the ceiling if they start at the boss.
+  wave 50, in 7 minutes and 18 seconds or less. A person who does this better, or for much
+  longer, could reach the ceiling if they start at the boss.
 - **Whole runs stay far below.** In 22 simulated runs with a ship that can't be destroyed,
   the best from wave 1 had 53,455 points on reaching wave 13, where the ceiling is
   444,600. In 40 runs with a normal ship, the best had 9,126, on reaching wave 5.
@@ -128,8 +140,8 @@ their score.
 | `player`     | the player's [id](#who-a-player-is)                  |
 | `letters`    | three letters from A to Z, not on the refused list   |
 | `score`      | a whole number from 1 up                             |
-| `start_wave` | the wave the run started from, a whole number from 1 |
-| `wave`       | the wave the run reached, `start_wave` or later      |
+| `start_wave` | the wave the run started from, from 1 to the game's `lastStartWave` |
+| `wave`       | the wave the run reached, from `start_wave` to the game's `lastWave` |
 | `seconds`    | how long the run took, 0 or more                     |
 
 A player has one entry for each rules version: their best score. A score that isn't
@@ -144,8 +156,9 @@ with `own`.
 ```
 
 This puts other letters on all of the player's entries, those under other rules versions
-too. They need to be letters that a post can have. Scores, dates and ranks stay as they are. The answer is the same as for a post. For a
-player without an entry it changes nothing, and the answer has no `own`.
+too. They need to be letters that a post can have. Scores, dates and ranks stay as they
+are. The answer is the same as for a post. For a player without an entry it changes
+nothing, and the answer has no `own`.
 
 ### Remove a player's entries
 
@@ -154,9 +167,11 @@ player without an entry it changes nothing, and the answer has no `own`.
 ```
 
 This deletes all of the player's entries, those under other rules versions too. The answer
-is the list, without `own`. The server never refuses a well-formed removal for good, only
-with `too-often`. Removing twice does no harm, so a game that got no answer can
-send it again. A later post makes a new entry, whatever its score.
+is the list, without `own` and with the line `removed` at the end. No other answer has
+that line, so a game knows that the entries are gone only when it sees it. The server
+never refuses a well-formed removal for good, only with `too-often`. Removing twice does
+no harm, so a game that got no answer can send it again. A later post makes a new entry,
+whatever its score.
 
 A game that has a removal to send must get its answer before it posts again. Otherwise the
 removal deletes the new score too.
@@ -188,40 +203,61 @@ refused	malformed
 | `player`    | has a `player` that isn't an id, or has none and isn't a `list`     |
 | `letters`   | has other letters than three from A to Z, or ones on the refused list in `src/letters.js` |
 | `score`     | has a score that isn't a whole number from 1 up                     |
-| `wave`      | has a `start_wave` or `wave` that can't be right                    |
+| `wave`      | has a `start_wave` or `wave` that can't be right, or is past the game's last ones |
 | `seconds`   | has no valid number of seconds                                      |
 | `too-high`  | has a score over the game's ceiling for its waves                   |
 | `too-fast`  | has a score made in less than the shortest time for its waves       |
 | `too-often` | comes from a player or an internet address that [sends too often](#limits-on-sending) |
 | `blocked`   | is a post from a player the maintainer [blocked](#look-after-the-scores) |
 
-The server logs each refusal with the game id and the reason, such as `Refused a message
-for com.kc00l.obsi: too-high`. A log line never holds an id, an address or anything else
-that was sent. Cloudflare keeps these lines for a few days, in the Worker's **Logs**.
+The server logs each refusal with the game id and the reason. For a run, it adds the
+numbers, once it has checked that they are numbers:
+
+```text
+Refused a message for com.kc00l.obsi: too-high (score 80000, starting wave 9, wave 10, 95 seconds)
+```
+
+A log line never holds an id, an address, letters or any other text that was sent.
+Cloudflare keeps these lines for a few days, in the Worker's **Logs**.
 
 ### Limits on sending
 
-In 10 seconds, a player can send 10 messages, and 40 messages and new connections together
-can come from one internet address. For IPv6, one network (`/64`) counts as one address.
-The numbers are `PLAYER_LIMIT` and `ADDRESS_LIMIT` in `wrangler.jsonc`. Past them, a message
-is refused with `too-often`, and a new connection with HTTP status 429. Only the first
-refusal of each player or address in those 10 seconds is logged.
+| Limit                | For                  | Number | In `wrangler.jsonc`  |
+| -------------------- | -------------------- | ------ | -------------------- |
+| Messages             | a player, 10 seconds | 10     | `PLAYER_LIMIT`       |
+| Messages and new connections | an address, 10 seconds | 40 | `ADDRESS_LIMIT`  |
+| Messages and new connections | an address, a day | 2,000 | `ADDRESS_DAY_LIMIT` |
+| Open connections     | an address           | 10     | `CONNECTION_LIMIT`   |
 
-The counts and the addresses are only in memory, never stored or logged. The server sleeps
-(hibernates) when nobody has sent anything for 10 seconds, and then it forgets them:
+An address is an internet address. For IPv6, one network (`/64`) counts as one address. A
+day is from midnight to midnight UTC, as for the [free plan](#the-free-plans-limits).
 
-- The counts lose nothing, because their 10 seconds are over by then. That is why the
-  limits aren't for an hour or a day: anyone could reset those by waiting for a quiet moment.
-- A connection that was open while the server slept has no known address any more. From
-  then on it has a limit of its own. Opening many such connections counts for the address.
-- The limits slow a flood down, but don't stop a patient one: 40 messages every 10 seconds
-  can still use up the day's free plan. Then the server is off until midnight UTC, and
-  nothing is charged.
+Past a limit, a message is refused with `too-often`, and a new connection with HTTP status
+429. Only the first refusal of each player or address in a window is logged. A connection
+refused because too many are open is always logged, with the reason `too-many`.
+
+The server sleeps (hibernates) when nobody has sent anything for 10 seconds:
+
+- The counts of 10 seconds are only in memory, and sleeping forgets them. They are over by
+  then.
+- The day's counts are stored, or anyone could reset them by waiting for a quiet moment.
+  An address is stored only as a hash made with a random key that never leaves the storage.
+  It's never logged. The first message or connection of a new day deletes the counts of the
+  days before.
+- Sleeping forgets which connection comes from which address. So when the server wakes, it
+  closes every connection from before, as [idle](#idle-connections). A message sent on one
+  gets no answer: send it again on a new connection.
+
+2,000 a day is generous for a home. OBSI opens a connection and sends a message every 30
+seconds while its High scores screen is open, so that screen can stay open for over 8
+hours. Or 1,000 runs can post a score. A school or a phone network where many players share
+one address can reach the limit. Their games then keep what they have to send for later.
 
 ### Idle connections
 
 The server closes a connection that sends nothing for 30 seconds, with code 1000 and
-the reason `idle`. The time is `IDLE_SECONDS` in `wrangler.jsonc`. The server uses
+the reason `idle`, or sooner if the server slept meanwhile. The time is `IDLE_SECONDS` in
+`wrangler.jsonc`. The server uses
 WebSocket hibernation, so an open connection that says nothing doesn't keep it running.
 
 ## Look after the scores
@@ -252,9 +288,9 @@ npm run scores -- blocked
 - `block` removes all of the player's entries, older rules included, and refuses
   their next scores. It works on a player without an entry too. A blocked player can
   still ask for the list, and remove their entry when they stop posting. That doesn't undo
-  the block.
+  the block, but the block forgets their letters and score.
 - `unblock` lets them post again. It doesn't bring the entries back.
-- `blocked` shows who is blocked, with the letters and score they had.
+- `blocked` shows who is blocked, with the letters and score they had, or `-` if there are none.
 
 A block is on the player's id. Someone who clears their game's save data gets a new id
 and is a new player.
@@ -358,9 +394,35 @@ can't be turned off on a `workers.dev` address.
 Each day, starting at midnight UTC, the free plan allows 100,000 requests to the
 server, and for the Durable Objects 100,000 requests, 13,000 GB-s of running time,
 5 million rows read and 100,000 rows written. Past a limit, Cloudflare answers with an
-error until the next day. The limits are on Cloudflare's pages for
+error until the next day, and nothing is charged. The limits are on Cloudflare's pages for
 [Workers](https://developers.cloudflare.com/workers/platform/limits/) and
 [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+Measured on the local server, in rows:
+
+| Message                             | Read                              | Written |
+| ----------------------------------- | --------------------------------- | ------- |
+| the list, without `player`          | 10 or fewer                       | 0       |
+| the list, with `player`             | 11 or so, and 1 for each entry above theirs | 0 |
+| a player's first post               | the same                          | 3       |
+| a better score                      | the same                          | 2       |
+| a post or letters that change nothing | the same                        | 0       |
+
+Two more things write a row: the day's count of an address, at most once a second while it
+sends, and the timer that closes idle connections, about once for each connection.
+
+The worst that one address can do in a day is to post 1,999 scores for new players, each
+lower than the last. From an empty list, that read 2.0 million rows and wrote 6,000, and the
+day's counts add at most 2,000. That is 40% and 8% of the free plan. Each entry already in the
+list, if it's above the new ones, adds 1,999 rows read. So **from about 1,500 entries on, one
+address can still use up the day's reads**, and so can several addresses together at any
+time. The server is then off until midnight UTC.
+
+The limits can't stop someone who only opens connections: a refused one still counts as a
+request to the Worker, and 100,000 of them use up the day.
+
+To measure again, use the server on your machine: `http://localhost:8787/dev/usage/com.kc00l.obsi`
+shows the rows used since the last time you opened it, without the timer's.
 
 ## Where things are
 
@@ -369,11 +431,13 @@ error until the next day. The limits are on Cloudflare's pages for
 - `src/leaderboard.js`: one game's scores and connections
 - `src/checks.js`, `src/letters.js`: which scores and letters are refused
 - `src/limits.js`: how often someone can send
+- `src/hash.js`: the hashes that stand for ids and addresses
 - `src/messages.js`: reads what games send and writes the answers
 - `src/admin.js`: checks the maintainer's key and reads what the command asks
 - `src/moderation.js`: lists, deletes and blocks
 - `bin/scores.js`: the maintainer's command
-- `dev/`: made-up scores and a look at the entries, for your own machine only
+- `dev/`: made-up scores, and a look at the entries and the rows used, for your own machine only
+- `test/`: the tests, and `test/server.js`, which starts a server for them
 
 ## License
 

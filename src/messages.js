@@ -17,7 +17,7 @@ export class Refusal extends Error {}
  * @typedef {object} Request
  * @property {string} type a key of READERS
  * @property {number} rules
- * @property {string} [player] the player's id, which works as a password: hash it before anything else
+ * @property {string} [player] the player's id, which works as a password: only its hash may be kept
  * @property {Run} [run] only in a post
  * @property {string} [letters] only in a change of letters
  */
@@ -84,10 +84,12 @@ function readRun({ letters, score, start_wave: startWave, wave, seconds }) {
 /**
  * @param {{ letters: string, score: number }[]} entries best first
  * @param {{ rank: number, score: number }} [own] the place of the player who asked
+ * @param {boolean} [removed] whether it answers a removal
  */
-export function listAnswer(entries, own) {
+export function listAnswer(entries, own, removed = false) {
   const lines = ["list", ...entries.map(({ letters, score }, i) => `entry\t${i + 1}\t${letters}\t${score}`)];
   if (own) lines.push(`own\t${own.rank}\t${own.score}`);
+  if (removed) lines.push("removed");
   return lines.join("\n");
 }
 

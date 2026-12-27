@@ -111,9 +111,12 @@ test("a blocked player can remove their entry and change letters, which undoes n
   for (const change of [{ type: "remove" }, { type: "letters", letters: "NEW" }, { type: "remove" }]) {
     assert.match(await game.ask({ ...change, player, rules }), /^list/, change.type);
   }
-  assert.match((await server.scores("blocked")).out, new RegExp(reference));
+  const blocked = async () => (await server.scores("blocked")).out;
+  assert.match(await blocked(), new RegExp(`${reference} +- +- +20`), "the block forgets who removed their entry");
   assert.equal(await game.ask(post), "refused\tblocked");
   assert.doesNotMatch((await server.scores("list")).out, /HAL|NEW/);
+  await server.scores("block", reference);
+  assert.match(await blocked(), new RegExp(`${reference} +- +- +20`), "also when they are blocked again");
   await game.close();
 });
 
