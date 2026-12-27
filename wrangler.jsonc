@@ -4,6 +4,9 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
+  // Online at leaderboard.<account's name>.workers.dev, and at no other address
+  "workers_dev": true,
+  "preview_urls": false,
   "dev": { "port": 8787 },
   "durable_objects": {
     "bindings": [{ "name": "LEADERBOARDS", "class_name": "Leaderboard" }]
