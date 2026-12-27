@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { ADMIN_KEY, GAME, postOf, runScores, startServer } from "./server.js";
 
-const COMMANDS = [["list"], ["blocked"], ["delete", "0123456789"], ["block", "0123456789"], ["unblock", "0123456789"]];
+const COMMANDS = [["list"], ["blocked"], ["clear"], ["delete", "0123456789"], ["block", "0123456789"], ["unblock", "0123456789"]];
 const WRONG_KEYS = [`${ADMIN_KEY}0`, ADMIN_KEY.slice(1), ADMIN_KEY.toUpperCase(), "wrong"];
 
 let server;
@@ -139,7 +139,7 @@ test("the command reads this machine's key from .dev.vars, and never sends that 
 test("a mistake in the command explains itself", async () => {
   const env = { ADMIN_KEY };
   const at = ["--server", server.origin];
-  for (const args of [[], ["help"], ["toString"], ["delete"], ["block", "xyz"], ["list", "extra"], ["list", "--key", "k"], ["list", "--rules", "two"]]) {
+  for (const args of [[], ["help"], ["toString"], ["delete"], ["block", "xyz"], ["list", "extra"], ["list", "--key", "k"], ["list", "--rules", "two"], ["clear", "0123456789"], ["list", "--online"]]) {
     const { code, err } = await runScores([...args, ...at], env);
     assert.equal(code, 1, args.join(" "));
     assert.match(err, /npm run scores -- list/, args.join(" "));

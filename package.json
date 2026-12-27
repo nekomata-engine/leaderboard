@@ -9,6 +9,7 @@
     "start": "wrangler dev dev/worker.js",
     "fill": "node dev/fill.js",
     "scores": "node bin/scores.js",
+    "online-key": "node bin/online-key.js",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {

@@ -2,26 +2,32 @@
 import { readFileSync } from "node:fs";
 import { request as requestHttp, Agent } from "node:http";
 import { request as requestHttps } from "node:https";
+import { createInterface } from "node:readline";
 import { parseArgs, parseEnv } from "node:util";
 import { ADMIN_PATH, REFERENCE } from "../src/admin.js";
+import { ONLINE, readOnlineKey } from "./online.js";
 
 const USAGE = `npm run scores -- list                  the scores, best first
 npm run scores -- delete <reference>    delete a player's entry from the list
 npm run scores -- block <reference>     delete all of a player's entries and refuse their scores
 npm run scores -- unblock <reference>   accept their scores again
 npm run scores -- blocked               who is blocked
+npm run scores -- clear                 delete all the scores in the list, after asking
 
---server <address>   http://localhost:8787 unless you say otherwise
+--online             the online server, not the one on this machine
+--server <address>   another server
 --game <game id>     com.kc00l.obsi unless you say otherwise
---rules <number>     list or delete under these rules, not the current ones
+--rules <number>     list, delete or clear under these rules, not the current ones
 
-The key comes from the environment variable ADMIN_KEY. For the server on this machine,
-it can be in the file .dev.vars instead.`;
+The key comes from the environment variable ADMIN_KEY. Without it, the one for the server
+on this machine comes from the file .dev.vars, and the one for the online server is the
+one that npm run online-key saved.`;
 
 const OPTIONS = {
   game: { type: "string", default: "com.kc00l.obsi" },
   rules: { type: "string" },
-  server: { type: "string", default: "http://localhost:8787" },
+  online: { type: "boolean" },
+  server: { type: "string" },
 };
 
 const THIS_MACHINE = ["localhost", "127.0.0.1", "[::1]"];
@@ -53,13 +59,24 @@ const BLOCK_COLUMNS = {
  * @typedef {(fields: object) => Promise<any>} Ask
  * @type {Record<string, (ask: Ask) => Promise<string>>}
  */
-const LISTS = {
+const WITHOUT_REFERENCE = {
   list: async (ask) => table(ENTRY_COLUMNS, await ask({ action: "list" })),
   blocked: async (ask) => table(BLOCK_COLUMNS, await ask({ action: "blocked" })),
+
+  async clear(ask) {
+    const entries = await ask({ action: "list" });
+    if (entries.length === 0) return "The list is empty already";
+    console.log(table(ENTRY_COLUMNS, entries));
+    const answer = await question(`\nThis can't be undone. Type "clear" to delete all ${entries.length}: `);
+    if (answer !== "clear") throw new Problem("Nothing is deleted");
+    let deleted = 0;
+    for (const { reference } of entries) if (await ask({ action: "delete", reference })) deleted++;
+    return `Deleted ${deleted}`;
+  },
 };
 
 /** @type {Record<string, (ask: Ask, reference: string) => Promise<string>>} */
-const CHANGES = {
+const WITH_REFERENCE = {
   async delete(ask, reference) {
     const entry = await ask({ action: "delete", reference });
     if (!entry) throw new Problem(`${reference} has no entry in this list`);
@@ -90,7 +107,7 @@ try {
 /** @param {string[]} args */
 async function run(args) {
   const { options, action, reference } = readArgs(args);
-  const url = readAddress(options.server);
+  const url = readAddress(options.online ? ONLINE : (options.server ?? "http://localhost:8787"));
   const key = readKey(url);
   const rules = options.rules && Number(options.rules);
   url.pathname = ADMIN_PATH + options.game;
@@ -102,7 +119,9 @@ async function run(args) {
     if (status === 404) throw new Problem(`${url.origin} doesn't keep scores for ${options.game}`);
     throw new Problem(`${url.origin} answered with status ${status}`);
   };
-  return Object.hasOwn(LISTS, action) ? LISTS[action](ask) : CHANGES[action](ask, reference);
+  return Object.hasOwn(WITHOUT_REFERENCE, action)
+    ? WITHOUT_REFERENCE[action](ask)
+    : WITH_REFERENCE[action](ask, reference);
 }
 
 function readArgs(args) {
@@ -114,10 +133,11 @@ function readArgs(args) {
   }
   const { values: options, positionals } = parsed;
   const [action, reference] = positionals;
-  const wellFormed = Object.hasOwn(LISTS, action ?? "")
+  const wellFormed = Object.hasOwn(WITHOUT_REFERENCE, action ?? "")
     ? positionals.length === 1
-    : Object.hasOwn(CHANGES, action ?? "") && positionals.length === 2 && REFERENCE.test(reference);
-  if (!wellFormed || !/^([1-9]\d*)?$/.test(options.rules ?? "")) throw new Problem(USAGE);
+    : Object.hasOwn(WITH_REFERENCE, action ?? "") && positionals.length === 2 && REFERENCE.test(reference);
+  const twoServers = options.online && options.server !== undefined;
+  if (!wellFormed || twoServers || !/^([1-9]\d*)?$/.test(options.rules ?? "")) throw new Problem(USAGE);
   return { options, action, reference };
 }
 
@@ -138,7 +158,12 @@ function readKey(url) {
       if (error.code !== "ENOENT") throw error;
     }
   }
-  if (!key) throw new Problem("There is no key: set ADMIN_KEY as the README says");
+  // Only for that server: another one would learn the key
+  if (!key && url.origin === ONLINE) key = readOnlineKey();
+  if (!key) {
+    const hint = url.origin === ONLINE ? "run npm run online-key" : "set ADMIN_KEY as the README says";
+    throw new Problem(`There is no key: ${hint}`);
+  }
   return key;
 }
 
@@ -166,6 +191,18 @@ function post(url, key, body) {
   }).catch((error) => {
     const hint = url.protocol === "http:" ? " Is the server running (npm start)?" : "";
     throw new Problem(`Can't reach ${url.origin}: ${error.message || error.code}.${hint}`);
+  });
+}
+
+/** @returns {Promise<string>} what was typed, or nothing when the input ends without an answer */
+function question(text) {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => {
+    terminal.once("close", () => resolve(""));
+    terminal.question(text, (answer) => {
+      resolve(answer.trim());
+      terminal.close();
+    });
   });
 }
 

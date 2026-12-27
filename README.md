@@ -264,7 +264,7 @@ nothing doesn't keep it running.
 
 ## Look after the scores
 
-A command lists a game's scores, deletes one, or blocks a player. It needs a secret
+A command lists a game's scores, deletes one or all of them, or blocks a player. It needs a secret
 key that the server has too. A server without a key refuses the command.
 
 For the server on your machine, make a key once, then start the server again:
@@ -281,6 +281,7 @@ npm run scores -- delete 4be19c07d2
 npm run scores -- block 4be19c07d2
 npm run scores -- unblock 4be19c07d2
 npm run scores -- blocked
+npm run scores -- clear
 ```
 
 - `list` shows all the scores under the current rules. The last column is the
@@ -293,42 +294,40 @@ npm run scores -- blocked
   the block, but the block forgets their letters and score.
 - `unblock` lets them post again. It doesn't bring the entries back.
 - `blocked` shows who is blocked, with the letters and score they had, or `-` if there are none.
+- `clear` shows the list, asks you to type `clear`, then deletes all the scores in it.
+  Nobody is blocked, and the scores under older rules stay.
 
 A block is on the player's id. Someone who clears their game's save data gets a new id
 and is a new player.
 
-Add `--game com.example.game` for another game, `--rules 1` to list or delete under
-older rules, and `--server` for another address.
+Add `--game com.example.game` for another game, `--rules 1` to list, delete or clear
+under older rules, and `--online` for the online server.
 
 ### The key of the online server
 
-Make another key for it, of 32 characters or more: the server ignores a shorter one.
-This prints one. Keep it in a password manager, never in a file of this repository.
+The online server needs another key. After the [first deploy](#put-it-online), this makes
+one and gives it to the server:
 
 ```sh
-node -p 'crypto.randomBytes(32).toString("hex")'
+npm run online-key
 ```
 
-Give it to the server after the [first deploy](#put-it-online). The second command
-asks for the key, so it stays out of the terminal's history. Later deploys keep it.
+It uses the account that `npx wrangler login` logged in to. Later deploys keep the key.
+On this machine it stays in `~/.config/nekomata-leaderboard/admin-key`, which only you can
+read. From then on, `--online` is enough:
 
 ```sh
-npx wrangler login
-npx wrangler secret put ADMIN_KEY
+npm run scores -- list --online
+npm run scores -- clear --online
 ```
 
-To use the command, put the key in the environment of one terminal. `read` waits for
-you to paste it, and doesn't show it:
-
-```sh
-read -rs ADMIN_KEY && export ADMIN_KEY
-npm run scores -- list --server https://leaderboard.nekomata-engine.workers.dev
-```
+On another machine, set the environment variable `ADMIN_KEY` to that key. Running
+`npm run online-key` there works too, but it makes a new key, and the old one stops working
+everywhere. To turn the command off, run `npx wrangler secret delete ADMIN_KEY`.
 
 The command sends the key in the `Authorization` header, over HTTPS only. Without
-HTTPS it talks to nothing but your own machine. To change the key, run
-`npx wrangler secret put ADMIN_KEY` again: the old one stops working. To turn the
-command off, run `npx wrangler secret delete ADMIN_KEY`.
+HTTPS it talks to nothing but your own machine. It sends the saved key to the online
+server only.
 
 ## Tests
 
