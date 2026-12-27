@@ -19,6 +19,10 @@ export const GAMES = {
   "com.kc00l.obsi": {
     rules: 2, lastStartWave: 10, lastWave: 50, ceiling: { perWave: 30_000, perWaveNumber: 600 }, secondsPerWave: 3,
   },
+  // A run is a Match, which counts as one wave
+  "com.kc00l.mypong": {
+    rules: 1, lastStartWave: 1, lastWave: 1, ceiling: { perWave: 20_000, perWaveNumber: 0 }, secondsPerWave: 30,
+  },
 };
 
 /** @param {string} id */
