@@ -101,8 +101,32 @@ their score.
 | `seconds`    | how long the run took, 0 or more                     |
 
 A player has one entry for each rules version: their best score. A score that isn't
-better changes nothing, the letters included. The answer is the same as for the list,
+better changes nothing, the letters included: to change those, send
+[`letters`](#change-the-letters). The answer is the same as for the list,
 with `own`.
+
+### Change the letters
+
+```json
+{ "type": "letters", "rules": 2, "player": "3f9c0d1e5a7b48268c1d2e3f4a5b6c7d", "letters": "OMA" }
+```
+
+This puts other letters on all of the player's entries, those under other rules versions
+too. Scores, dates and ranks stay as they are. The answer is the same as for a post. For a
+player without an entry it changes nothing, and the answer has no `own`.
+
+### Remove a player's entries
+
+```json
+{ "type": "remove", "rules": 2, "player": "3f9c0d1e5a7b48268c1d2e3f4a5b6c7d" }
+```
+
+This deletes all of the player's entries, those under other rules versions too. The answer
+is the list, without `own`. Removing twice does no harm, so a game that got no answer can
+send it again. A later post makes a new entry, whatever its score.
+
+A game that has a removal to send must get its answer before it posts again. Otherwise the
+removal deletes the new score too.
 
 ### Who a player is
 
@@ -124,7 +148,7 @@ refused	malformed
 | `malformed` | isn't a JSON text message of a known `type`                         |
 | `too-long`  | is longer than 1024 bytes                                           |
 | `rules`     | has no valid rules version, or one above the game's in `src/games.js` |
-| `player`    | has a `player` that isn't an id, or a post without one              |
+| `player`    | has a `player` that isn't an id, or has none and isn't a `list`     |
 | `letters`   | has other letters than three from A to Z                            |
 | `score`     | has a score that isn't a whole number from 1 up                     |
 | `wave`      | has a `start_wave` or `wave` that can't be right                    |

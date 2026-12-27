@@ -13,6 +13,8 @@ const LIST_SIZE = 10;
  */
 const CHANGES = {
   post: (leaderboard, { player, rules, run }) => leaderboard.save({ player, rules, ...run, date: Date.now() }),
+  letters: (leaderboard, { player, letters }) => leaderboard.sign(player, letters),
+  remove: (leaderboard, { player }) => leaderboard.remove(player),
 };
 
 /** @param {string} id a player's id. Only this hash of it is ever stored or logged. */
@@ -150,5 +152,20 @@ export class Leaderboard extends DurableObject {
        WHERE excluded.score > entries.score`,
       entry.player, entry.rules, entry.letters, entry.score, entry.startWave, entry.wave, entry.seconds, entry.date,
     );
+  }
+
+  /**
+   * Puts other letters on a player's entries, under all rules.
+   *
+   * @param {string} player hash of the player's id
+   * @param {string} letters
+   */
+  sign(player, letters) {
+    this.sql.exec("UPDATE entries SET letters = ? WHERE player = ?", letters, player);
+  }
+
+  /** @param {string} player hash of the id of the player whose entries go away, under all rules */
+  remove(player) {
+    this.sql.exec("DELETE FROM entries WHERE player = ?", player);
   }
 }

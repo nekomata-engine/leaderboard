@@ -19,12 +19,15 @@ export class Refusal extends Error {}
  * @property {number} rules
  * @property {string} [player] the player's id, which works as a password: hash it before anything else
  * @property {Run} [run] only in a post
+ * @property {string} [letters] only in a change of letters
  */
 
 /** @type {Record<string, (message: object) => Partial<Request>>} the fields of each type of message */
 const READERS = {
   list: ({ player }) => (player === undefined ? {} : { player: readPlayer(player) }),
   post: (message) => ({ player: readPlayer(message.player), run: readRun(message) }),
+  letters: ({ player, letters }) => ({ player: readPlayer(player), letters: readLetters(letters) }),
+  remove: ({ player }) => ({ player: readPlayer(player) }),
 };
 
 /**
@@ -64,9 +67,14 @@ function readPlayer(player) {
   return player;
 }
 
+function readLetters(letters) {
+  if (typeof letters !== "string" || !/^[A-Z]{3}$/.test(letters)) throw new Refusal("letters");
+  return letters;
+}
+
 /** @returns {Run} */
 function readRun({ letters, score, start_wave: startWave, wave, seconds }) {
-  if (typeof letters !== "string" || !/^[A-Z]{3}$/.test(letters)) throw new Refusal("letters");
+  readLetters(letters);
   if (!isCount(score)) throw new Refusal("score");
   if (!isCount(startWave) || !isCount(wave) || wave < startWave) throw new Refusal("wave");
   if (!Number.isFinite(seconds) || seconds < 0) throw new Refusal("seconds");
