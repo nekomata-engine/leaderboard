@@ -373,13 +373,32 @@ secrets below exist, it skips that step and says so in the run. Pull requests ru
 tests only, without the secrets.
 
 1. Open [Account API tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) and
-   create a token from the template **Edit Cloudflare Workers**, limited to this account.
-   Cloudflare shows the token once, so copy it.
-2. Copy the account ID: the long code after `dash.cloudflare.com/` in the address of any
-   page of the dashboard.
-3. On GitHub, open this repository's **Settings > Secrets and variables > Actions** and
-   add two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-4. Open **Actions > CI**, select **Run workflow** and run it on `main`.
+   select **Create token**. Under **Permission policies**, start from scratch, choose
+   **Entire Account**, search for `Workers` and tick **Editor** on the line **Workers**. That
+   is enough to deploy a server that exists already. Select **Review token**, then
+   **Create token**. Cloudflare shows the token once, so copy it.
+2. Give the token to GitHub. The command asks for it, so it stays out of the terminal's
+   history:
+
+   ```sh
+   gh secret set CLOUDFLARE_API_TOKEN --repo nekomata-engine/leaderboard
+   ```
+
+3. Print the account ID with `npx wrangler whoami`, and give it to GitHub the same way:
+
+   ```sh
+   gh secret set CLOUDFLARE_ACCOUNT_ID --repo nekomata-engine/leaderboard
+   ```
+
+4. Start a first deploy, on `main`:
+
+   ```sh
+   gh workflow run CI --repo nekomata-engine/leaderboard
+   ```
+
+Without `gh`, add both secrets on
+[this page](https://github.com/nekomata-engine/leaderboard/settings/secrets/actions) and
+start **CI** from the **Actions** tab. A deploy keeps the scores and `ADMIN_KEY`.
 
 ### Check that it's online
 
