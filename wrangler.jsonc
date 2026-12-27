@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "leaderboard",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  // Online at leaderboard.<account's name>.workers.dev, and at no other address
+  "workers_dev": true,
+  "preview_urls": false,
+  "dev": { "port": 8787 },
+  "durable_objects": {
+    "bindings": [{ "name": "LEADERBOARDS", "class_name": "Leaderboard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Leaderboard"] }],
+  "vars": {
+    // How long a connection may say nothing before the server closes it
+    "IDLE_SECONDS": 30,
+    // How many messages a player can send in 10 seconds
+    "PLAYER_LIMIT": 10,
+    // How many messages and new connections can come from one internet address in 10 seconds
+    "ADDRESS_LIMIT": 40,
+    // How many of them can come from one internet address in 24 hours, if the server never sleeps meanwhile
+    "ADDRESS_DAY_LIMIT": 2000,
+    // How many connections one internet address can have open
+    "CONNECTION_LIMIT": 10
+  },
+  // Keeps the server's own log lines. The others would hold details of each request
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
