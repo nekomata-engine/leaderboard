@@ -15,7 +15,9 @@ test("no answer, log or entry holds a player's id", async () => {
   const messages = [
     postOf("ivy", { score: 500 }), postOf("ivy", { score: 400 }), list,
     postOf("ivy", { score: -1 }), postOf("ivy", { letters: player }), postOf("ivy", { rules: player }),
+    { ...list, type: "letters", letters: "NEW" }, { ...list, type: "letters", letters: player },
     { ...list, rules: 99 }, { ...list, type: player }, { ...list, player: `${player}0` }, `{"player":"${player}"`, player,
+    { ...list, type: "remove" }, postOf("ivy", { score: 300 }),
   ];
   const game = await server.connect();
   for (const message of messages) {
