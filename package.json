@@ -8,6 +8,7 @@
   "scripts": {
     "start": "wrangler dev dev/worker.js",
     "fill": "node dev/fill.js",
+    "scores": "node bin/scores.js",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {

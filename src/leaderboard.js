@@ -1,8 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
+import { moderate } from "./admin.js";
 import { checkLetters, checkRun } from "./checks.js";
 import { GAMES } from "./games.js";
+import { hex } from "./hex.js";
 import { Limits, network, TooOften } from "./limits.js";
 import { listAnswer, readRequest, refusedAnswer, Refusal } from "./messages.js";
+import { Moderation } from "./moderation.js";
 
 const LIST_SIZE = 10;
 
@@ -11,18 +14,20 @@ const LIST_SIZE = 10;
  * that isn't here changes nothing.
  *
  * @type {Record<string, (leaderboard: Leaderboard, request: import("./messages.js").Request) => void>}
- * with the hash of the player's id in `player`
+ * with the hash of the player's id in `player`, and in `reference` the maintainer's name for a player who posts
  */
 const CHANGES = {
-  post: (leaderboard, { player, rules, run }) => leaderboard.save({ player, rules, ...run, date: Date.now() }),
+  post: (leaderboard, { player, reference, rules, run }) => {
+    if (leaderboard.moderation.isBlocked(reference)) throw new Refusal("blocked");
+    leaderboard.save({ player, rules, ...run, date: Date.now() });
+  },
   letters: (leaderboard, { player, letters }) => leaderboard.sign(player, letters),
   remove: (leaderboard, { player }) => leaderboard.remove(player),
 };
 
-/** @param {string} id a player's id. Only this hash of it is ever stored or logged. */
+/** @param {string} id a player's id. Only this hash of it is ever stored, and neither is logged. */
 async function hash(id) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id)));
 }
 
 /**
@@ -65,6 +70,12 @@ export class Leaderboard extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS best_first ON entries (rules, score DESC, date, player);
     `);
+    this.moderation = new Moderation(this.sql);
+  }
+
+  /** Does what the maintainer's command asks. The caller has checked the key. */
+  moderate(fields) {
+    return moderate(this.moderation, fields);
   }
 
   async fetch(request) {
@@ -135,6 +146,7 @@ export class Leaderboard extends DurableObject {
       }
       if (request.letters) checkLetters(request.letters);
       if (request.run) checkRun(request.run, game);
+      if (request.type === "post") request.reference = await this.moderation.reference(request.player);
       CHANGES[request.type]?.(this, request);
       return listAnswer(this.best(request.rules), request.player && this.place(request.player, request.rules));
     } catch (error) {

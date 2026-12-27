@@ -24,8 +24,12 @@ test("a player who sends too often is refused from every address, and others are
   assert.equal(await elsewhere.ask({ ...LIST, player: playerId("ann") }), TOO_OFTEN);
   assert.match(await elsewhere.ask(postOf("ben", { score: 50 })), /\t300\n/, "the refused score isn't in the list");
 
+  const removal = { type: "remove", rules: RULES, player: playerId("ann") };
+  assert.equal(await elsewhere.ask(removal), TOO_OFTEN);
+
   await nextWindow();
   assert.match(await game.ask(postOf("ann", { score: 400 })), /\nown\t1\t400$/, "later");
+  assert.doesNotMatch(await elsewhere.ask(removal), /own|400/, "the removal, later");
   await Promise.all([game.close(), elsewhere.close()]);
 });
 

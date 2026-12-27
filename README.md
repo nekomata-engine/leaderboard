@@ -165,7 +165,7 @@ removal deletes the new score too.
 
 The game makes a random id of 32 characters, `0` to `9` and `a` to `f`, and keeps it.
 It works as a password: whoever knows it can change that player's entry. So the server
-never sends an id to anyone, and stores and logs only its SHA-256 hash.
+never sends an id to anyone, stores only its SHA-256 hash, and logs neither.
 
 ### Refusals
 
@@ -193,6 +193,7 @@ refused	malformed
 | `too-high`  | has a score over the game's ceiling for its waves                   |
 | `too-fast`  | has a score made in less than the shortest time for its waves       |
 | `too-often` | comes from a player or an internet address that [sends too often](#limits-on-sending) |
+| `blocked`   | is a post from a player the maintainer [blocked](#look-after-the-scores) |
 
 The server logs each refusal with the game id and the reason, such as `Refused a message
 for com.kc00l.obsi: too-high`. A log line never holds an id, an address or anything else
@@ -223,6 +224,74 @@ The server closes a connection that sends nothing for 30 seconds, with code 1000
 the reason `idle`. The time is `IDLE_SECONDS` in `wrangler.jsonc`. The server uses
 WebSocket hibernation, so an open connection that says nothing doesn't keep it running.
 
+## Look after the scores
+
+A command lists a game's scores, deletes one, or blocks a player. It needs a secret
+key that the server has too. A server without a key refuses the command.
+
+For the server on your machine, make a key once, then start the server again:
+
+```sh
+node -e 'console.log("ADMIN_KEY=" + crypto.randomBytes(32).toString("hex"))' > .dev.vars
+```
+
+Git ignores `.dev.vars`. The server and the command both read the key there.
+
+```sh
+npm run scores -- list
+npm run scores -- delete 4be19c07d2
+npm run scores -- block 4be19c07d2
+npm run scores -- unblock 4be19c07d2
+npm run scores -- blocked
+```
+
+- `list` shows all the scores under the current rules. The last column is the
+  player's **reference**, which the other commands take. It stays the same whatever
+  happens to the scores, and nobody can post or change anything with it.
+- `delete` removes the player's entry from the list. They can post again.
+- `block` removes all of the player's entries, older rules included, and refuses
+  their next scores. It works on a player without an entry too. A blocked player can
+  still ask for the list, and remove their entry when they stop posting. That doesn't undo
+  the block.
+- `unblock` lets them post again. It doesn't bring the entries back.
+- `blocked` shows who is blocked, with the letters and score they had.
+
+A block is on the player's id. Someone who clears their game's save data gets a new id
+and is a new player.
+
+Add `--game com.example.game` for another game, `--rules 1` to list or delete under
+older rules, and `--server` for another address.
+
+### The key of the online server
+
+Make another key for it, of 32 characters or more: the server ignores a shorter one.
+This prints one. Keep it in a password manager, never in a file of this repository.
+
+```sh
+node -p 'crypto.randomBytes(32).toString("hex")'
+```
+
+Give it to the server after the [first deploy](#put-it-online). The second command
+asks for the key, so it stays out of the terminal's history. Later deploys keep it.
+
+```sh
+npx wrangler login
+npx wrangler secret put ADMIN_KEY
+```
+
+To use the command, put the key in the environment of one terminal. `read` waits for
+you to paste it, and doesn't show it:
+
+```sh
+read -rs ADMIN_KEY && export ADMIN_KEY
+npm run scores -- list --server https://leaderboard.<name>.workers.dev
+```
+
+The command sends the key in the `Authorization` header, over HTTPS only. Without
+HTTPS it talks to nothing but your own machine. To change the key, run
+`npx wrangler secret put ADMIN_KEY` again: the old one stops working. To turn the
+command off, run `npx wrangler secret delete ADMIN_KEY`.
+
 ## Tests
 
 ```sh
@@ -230,7 +299,7 @@ npm test
 ```
 
 They start the server in Cloudflare's local runtime and talk to it over a WebSocket,
-as a game does. No Cloudflare account is needed.
+as a game does. They run the maintainer's command on it too. No Cloudflare account is needed.
 
 ## Put it online
 
@@ -301,6 +370,9 @@ error until the next day. The limits are on Cloudflare's pages for
 - `src/checks.js`, `src/letters.js`: which scores and letters are refused
 - `src/limits.js`: how often someone can send
 - `src/messages.js`: reads what games send and writes the answers
+- `src/admin.js`: checks the maintainer's key and reads what the command asks
+- `src/moderation.js`: lists, deletes and blocks
+- `bin/scores.js`: the maintainer's command
 - `dev/`: made-up scores and a look at the entries, for your own machine only
 
 ## License
