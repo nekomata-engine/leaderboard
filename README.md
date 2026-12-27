@@ -5,7 +5,8 @@ The server that keeps online leaderboards for games made with
 `net.connect`. It is a [Cloudflare Worker](https://developers.cloudflare.com/workers/)
 with one Durable Object for each game, which keeps that game's scores.
 
-It isn't online yet. For now it runs on your own machine.
+It is online at `wss://leaderboard.nekomata-engine.workers.dev`, for the games in
+`src/games.js`. You can also run it on your own machine.
 
 ## Run it on your machine
 
@@ -321,7 +322,7 @@ you to paste it, and doesn't show it:
 
 ```sh
 read -rs ADMIN_KEY && export ADMIN_KEY
-npm run scores -- list --server https://leaderboard.<name>.workers.dev
+npm run scores -- list --server https://leaderboard.nekomata-engine.workers.dev
 ```
 
 The command sends the key in the `Authorization` header, over HTTPS only. Without
@@ -340,50 +341,55 @@ as a game does. They run the maintainer's command on it too. No Cloudflare accou
 
 ## Put it online
 
-GitHub deploys the server to Cloudflare after each push to `main`, once the tests
-pass. Until the two secrets below exist, it skips that step and says so in the run.
-Pull requests run the tests only, without the secrets.
+The server runs on a [Cloudflare](https://dash.cloudflare.com) account, on the free
+Workers plan. The first time, deploy it from a terminal:
 
-Do these steps once:
+```sh
+npm ci
+npx wrangler login
+npx wrangler deploy
+```
 
-1. Create a [Cloudflare](https://dash.cloudflare.com) account and stay on the free
-   Workers plan.
-2. In the dashboard, open **Workers & Pages** and choose the account's `workers.dev`
-   name, next to **Your subdomain**. Do this before the first deploy. The name becomes
-   part of the address, `leaderboard.<name>.workers.dev`, and the address ships in
-   every copy of a game, so don't change it afterwards.
-3. Open **Manage account > Account API tokens** and create a token. Under
-   **Permission policies**, open **Custom** and select **Edit Cloudflare Workers**.
-   Limit it to this account. Cloudflare shows the token once, so copy it.
-4. Copy the account ID too: in the list of accounts, open the menu at the end of the
-   account's row and select **Copy Account ID**.
-5. On GitHub, open this repository's **Settings > Secrets and variables > Actions** and
+`login` opens the browser to allow access to the account. If the account has no
+`workers.dev` name yet, `deploy` asks for one. The name becomes part of the address,
+`leaderboard.<name>.workers.dev`, and the address ships in every copy of a game. So choose
+it before a game is published and don't change it afterwards. To change it, open
+[this page of the dashboard](https://dash.cloudflare.com/?to=/:account/workers/subdomain).
+
+### Deploy from GitHub
+
+GitHub can deploy the server after each push to `main`, once the tests pass. Until the two
+secrets below exist, it skips that step and says so in the run. Pull requests run the
+tests only, without the secrets.
+
+1. Open [Account API tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) and
+   create a token from the template **Edit Cloudflare Workers**, limited to this account.
+   Cloudflare shows the token once, so copy it.
+2. Copy the account ID: the long code after `dash.cloudflare.com/` in the address of any
+   page of the dashboard.
+3. On GitHub, open this repository's **Settings > Secrets and variables > Actions** and
    add two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-6. Open **Actions > CI**, select **Run workflow** and run it on `main`.
-
-If the first deploy is refused because of permissions, give the token the **Workers
-Admin** role for all Workers: Cloudflare's pages disagree on whether the template can
-create a new Worker.
+4. Open **Actions > CI**, select **Run workflow** and run it on `main`.
 
 ### Check that it's online
 
-Put the account's name in place of `<name>`. The server's address opened in a browser,
-`https://leaderboard.<name>.workers.dev/com.kc00l.obsi`, shows `Connect with a WebSocket`.
+The server's address opened in a browser,
+`https://leaderboard.nekomata-engine.workers.dev/com.kc00l.obsi`, shows `Connect with a WebSocket`.
 
 This asks for OBSI's list and prints `list`, then the scores if there are any:
 
 ```sh
-node -e 'const s = new WebSocket(process.argv[1]); s.onopen = () => s.send(`{"type":"list","rules":2}`); s.onmessage = (m) => { console.log(m.data); s.close(); }; s.onerror = () => console.log("no connection")' wss://leaderboard.<name>.workers.dev/com.kc00l.obsi
+node -e 'const s = new WebSocket(process.argv[1]); s.onopen = () => s.send(`{"type":"list","rules":2}`); s.onmessage = (m) => { console.log(m.data); s.close(); }; s.onerror = () => console.log("no connection")' wss://leaderboard.nekomata-engine.workers.dev/com.kc00l.obsi
 ```
 
-Desktop and Android games send no `User-Agent`, and Cloudflare may refuse such a
-client. This connects the way they do:
+Desktop and Android games send no `User-Agent`, and Cloudflare can refuse such a client.
+On 2026-12-27 it let them in. This connects the way they do:
 
 ```sh
 curl -i --http1.1 --max-time 5 -H 'User-Agent:' -H 'Accept:' \
   -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-  https://leaderboard.<name>.workers.dev/com.kc00l.obsi
+  https://leaderboard.nekomata-engine.workers.dev/com.kc00l.obsi
 ```
 
 `101 Switching Protocols` means that it got through; curl then stops with a timeout,
