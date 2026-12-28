@@ -76,3 +76,13 @@ test("mypong's Matches count as one wave, with a ceiling and a shortest time of 
   assert.match(await mypong.ask(postOf("pon", { ...match, score: 20_000 })), /\nown\t1\t20000$/);
   await mypong.close();
 });
+
+test("Tsuki Defender's best possible run is taken, and no more than its ceiling", async () => {
+  const tsuki = await server.connect("com.kc00l.tsuki-defender");
+  const run = { rules: 1, start_wave: 1, wave: 5, seconds: 90 };
+  assert.equal(await tsuki.ask(postOf("tsu", { ...run, score: 11_001 })), "refused\ttoo-high");
+  assert.equal(await tsuki.ask(postOf("tsu", { ...run, seconds: 19, score: 900 })), "refused\ttoo-fast");
+  assert.equal(await tsuki.ask(postOf("tsu", { ...run, wave: 6, score: 900 })), "refused\twave");
+  assert.match(await tsuki.ask(postOf("tsu", { ...run, score: 10_800 })), /\nown\t1\t10800$/);
+  await tsuki.close();
+});
