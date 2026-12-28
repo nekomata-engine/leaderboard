@@ -107,6 +107,10 @@ A run is one Match against the CPU opponent. It has no waves, so it always sends
 
 ## What goes over the connection
 
+A game doesn't have to write this itself: the
+[leaderboard library](https://nekomata-engine.github.io/community/libraries/leaderboard.html)
+is one Lua file to copy.
+
 A game connects to `/<game id>`, such as `ws://localhost:8787/com.kc00l.obsi`. A
 game that isn't listed gets HTTP status 404, so its connection never opens.
 
@@ -348,6 +352,13 @@ npm test
 
 They start the server in Cloudflare's local runtime and talk to it over a WebSocket,
 as a game does. They run the maintainer's command on it too. No Cloudflare account is needed.
+
+`test/library.test.js` downloads the
+[leaderboard library](https://nekomata-engine.github.io/community/libraries/leaderboard.html)
+that games copy, and a released Nekomata, and plays a small game against the server. It
+fails when an answer changes in a way that the library can't read. It needs `xvfb-run` and
+Linux on x64, and is skipped elsewhere. To try another copy of the library, run
+`LIBRARY_FILE=path/to/leaderboard.lua npm test`.
 
 ## Put it online
 
