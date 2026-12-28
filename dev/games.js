@@ -17,7 +17,8 @@ const replayGame = (mismatches) => ({
     since: 2,
     mismatches,
     versions: {
-      "1.0.0": version("replay.lua"), nosy: version("nosy.lua"), silent: version("silent.lua"), lost: version("lost.lua"),
+      "1.0.0": version("replay.lua"), nosy: version("nosy.lua"), silent: version("silent.lua"), greedy: version("greedy.lua"),
+      lost: version("lost.lua"),
     },
   },
 });

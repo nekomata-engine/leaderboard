@@ -1,6 +1,7 @@
 /** The daily job's first step: gets the scores to check from the server. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { needsRecording } from "../src/games.js";
 
 /**
  * A score to check, with what the server says of its entry.
@@ -22,8 +23,9 @@ export const WAITING_FILE = "waiting.json";
 export async function collect(games, about, folder) {
   const waiting = [];
   const notes = [];
-  for (const [game, { rules, replays }] of Object.entries(games)) {
-    if (!replays || rules < replays.since) continue;
+  for (const [game, settings] of Object.entries(games)) {
+    const { rules } = settings;
+    if (!needsRecording(settings, rules)) continue;
     const ask = about(game);
     for (const entry of await ask({ action: "waiting", rules })) {
       const { reference, score, date } = entry;

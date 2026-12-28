@@ -1,5 +1,5 @@
 /** The daily job's last step: tells the server which scores are right, and deletes or reports the others. */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, WAITING_FILE } from "./collect.js";
 import { RESULTS_FILE } from "./replay.js";
@@ -21,12 +21,14 @@ const CHANGED = "left alone, because the player has replaced or removed it since
  */
 export async function settle(games, about, folder, say) {
   const read = (file) => JSON.parse(readFileSync(join(folder, file), "utf8"));
-  /** @type {[import("./collect.js").Waiting[], import("./replay.js").Result[]]} */
-  const [waiting, results] = [read(WAITING_FILE), read(RESULTS_FILE)];
+  /** @type {import("./collect.js").Waiting[]} */
+  const waiting = read(WAITING_FILE);
+  /** @type {import("./replay.js").Results} */
+  const results = existsSync(join(folder, RESULTS_FILE)) ? read(RESULTS_FILE) : {};
   let untried = 0;
-  for (const [i, entry] of waiting.entries()) {
+  for (const entry of waiting) {
     const { game, rules, reference, score, date } = entry;
-    const { outcome, why } = results[i];
+    const { outcome, why } = results[entry.file] ?? { outcome: "untried", why: "the replays stopped before it" };
     const fields = { rules, reference, entry: { score, date } };
     const ask = about(game);
     if (outcome === "same") {

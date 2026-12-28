@@ -4,7 +4,7 @@ import { isListed } from "./games.js";
 export { Leaderboard } from "./leaderboard.js";
 
 export default {
-  /** Hands a connection to `/<game id>` over to that game's leaderboard, and answers the maintainer's command. */
+  /** Hands a connection to `/<game id>` over to that game's leaderboard, and answers the maintainer's command and the daily job. */
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith(ADMIN_PATH)) return answerAdmin(request, env);

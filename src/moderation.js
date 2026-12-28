@@ -72,7 +72,7 @@ export class Moderation {
    * @returns {Promise<string | null>} null when it's gone, or belongs to another entry by now
    */
   async recording(reference, rules, { score, date }) {
-    const player = (await this.find(reference)) ?? null;
+    const player = await this.find(reference);
     return (
       this.sql
         .exec(
@@ -93,7 +93,7 @@ export class Moderation {
    * @returns {Promise<boolean>} false when the entry isn't the same any more
    */
   async confirm(reference, rules, { score, date }) {
-    const player = (await this.find(reference)) ?? null;
+    const player = await this.find(reference);
     return (
       this.sql
         .exec(
@@ -113,7 +113,7 @@ export class Moderation {
    * @returns the entry that is gone, or null when there was none
    */
   async delete(reference, rules, entry) {
-    const player = (await this.find(reference)) ?? null;
+    const player = await this.find(reference);
     const { score = null, date = null } = entry ?? {};
     return (
       this.sql
@@ -136,7 +136,7 @@ export class Moderation {
   async block(reference) {
     // Before looking for the entries: a score that arrives meanwhile is refused already
     this.sql.exec("INSERT OR IGNORE INTO blocks (reference, date) VALUES (?, ?)", reference, Date.now());
-    const player = (await this.find(reference)) ?? null;
+    const player = await this.find(reference);
     const gone = this.sql
       .exec("DELETE FROM entries WHERE player = ? RETURNING letters, score, rules", player)
       .toArray()
@@ -167,11 +167,11 @@ export class Moderation {
     this.sql.exec("UPDATE blocks SET letters = NULL, score = NULL WHERE reference = ? AND score IS NOT NULL", reference);
   }
 
-  /** @returns {Promise<string | undefined>} the hash of the player's id, if they have an entry under any rules */
+  /** @returns {Promise<string | null>} the hash of the player's id, or null when they don't have an entry under any rules */
   async find(reference) {
     const players = this.sql.exec("SELECT DISTINCT player FROM entries").toArray().map(({ player }) => player);
     const references = await Promise.all(players.map((player) => this.reference(player)));
-    return players[references.indexOf(reference)];
+    return players[references.indexOf(reference)] ?? null;
   }
 
   /**

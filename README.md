@@ -364,9 +364,9 @@ recordings behind the game's top 10 again, with the game's own code:
 
 - **The same score, waves and duration**: the entry is marked as checked, and its
   recording is deleted.
-- **Something else**, or a replay that fails, takes more than 2 minutes or gives no result:
-  a mismatch. The job reports it, or also deletes the entry.
-- **It couldn't be tried**, because a download failed for example: the entry waits for the
+- **Something else**, or a replay that gives no result, or that twice fails or takes more than
+  2 minutes: a mismatch. The job reports it, or also deletes the entry.
+- **It couldn't be tried**, because a download failed or 90 minutes were over for example: the entry waits for the
   next day, and the job fails, so that GitHub sends the maintainer an email.
 
 The job's summary lists all of them. A replay only proves that the recording leads to the
@@ -443,7 +443,7 @@ end
 ```
 
 `nekomata check` stops an `_init` or an `_update` that takes 10 seconds, so a long run is
-spread over several updates. `test/replay-game/` holds a whole example.
+spread over several updates. The script can use 2 GB of memory. `test/replay-game/` holds a whole example.
 
 To try it on your machine: `REPLAY_RECORDING=run.txt nekomata check replay.lua --frames 1000000`.
 
@@ -488,7 +488,7 @@ To start the job by hand, run
 sends an email first. To switch it on again:
 `gh workflow enable Replays --repo nekomata-engine/leaderboard`.
 
-The job has three steps, and only the first and the last get the key. The one between them
+Only the steps that get the scores and deal with the results get the key. The one between them
 runs the games in a sandbox ([bubblewrap](https://github.com/containers/bubblewrap)), without
 a network, a secret or any file but the engine, the game, the recording and the system's
 programs. The job's log is public, so it never shows a recording or anything that stands for a

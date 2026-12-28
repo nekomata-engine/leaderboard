@@ -8,6 +8,10 @@ const FRAMES = 1_000_000;
 /** More than any script has to print. */
 const MAX_OUTPUT = 1 << 20;
 
+/** Bytes. A script that takes more fails, before the machine runs out. */
+const MAX_MEMORY = 2 * 2 ** 30;
+const MAX_FILES = 256 * 2 ** 20;
+
 /**
  * Runs a script with `nekomata check`, in a sandbox. The script reaches no network, no other
  * process and no secret. Of this machine's files it can read only the system's programs, the
@@ -26,11 +30,11 @@ export function runInSandbox({ engine, game, script, recording, seconds }) {
   const args = [
     "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
     "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+    "--proc", "/proc", "--dev", "/dev", "--size", String(MAX_FILES), "--tmpfs", "/tmp",
     "--ro-bind", engine, "/engine", "--ro-bind", game, "/game", "--ro-bind", recording, "/recording",
     "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin", "--setenv", "REPLAY_RECORDING", "/recording",
     "--chdir", "/game",
-    "--", "/engine", "check", join("/game", script), "--frames", String(FRAMES),
+    "--", "/usr/bin/prlimit", `--as=${MAX_MEMORY}`, "/engine", "check", join("/game", script), "--frames", String(FRAMES),
   ];
   // bwrap's own process is in the sandbox too, and its environment can be read there: so it gets none
   const options = { env: {}, timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT };

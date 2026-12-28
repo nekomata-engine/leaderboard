@@ -51,6 +51,7 @@ const READERS = {
  */
 export function readRequest(message, game) {
   if (typeof message !== "string") throw new Refusal("malformed");
+  // How long it can be depends on what is in it
   const isLong = isLongerThan(message, MAX_BYTES);
   if (isLong && (!game.replays || isLongerThan(message, MAX_BYTES_WITH_RECORDING))) throw new Refusal("too-long");
 

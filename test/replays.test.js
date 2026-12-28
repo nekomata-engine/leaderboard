@@ -83,6 +83,7 @@ test("a real recording confirms its score, and what a recording doesn't confirm 
       EVE: { ...real, recording: "return os.exit(0) -- no recording" },
       FAY: { ...real, recording: "7 1 999999999999" },
       GUS: { ...real, version: "silent" },
+      JOY: { ...real, version: "greedy" },
       HAL: { ...real, version: "lost" },
       IVY: { ...real, version: "nosy", recording: `${secret}\n/home\n/etc/passwd\n`, score: 10, start_wave: 1, wave: 3, seconds: 60 },
     },
@@ -105,7 +106,7 @@ test("a real recording confirms its score, and what a recording doesn't confirm 
   const folder = join(temporary, "job");
   mkdirSync(folder);
   const { waiting } = await collect(games, about, folder);
-  assert.equal(waiting.length, 14);
+  assert.equal(waiting.length, 15);
   await replay(games, folder, { host: temporary, seconds: 5 });
 
   // While the job runs, two players beat their score and one removes theirs
@@ -122,15 +123,16 @@ test("a real recording confirms its score, and what a recording doesn't confirm 
   assert.equal(untried, 1);
   assert.deepEqual(await states(REPORTS), {
     ANN: "checked", BOB: "waiting", CAT: "waiting", DAN: "waiting", EVE: "waiting", FAY: "waiting", GUS: "waiting",
-    HAL: "waiting", IVY: "checked",
+    HAL: "waiting", IVY: "checked", JOY: "waiting",
   }, summary);
   assert.match(lineOf(REPORTS, "BOB"), new RegExp(`MISMATCH, only reported .*score ${real.score + 1}.*score ${real.score},`));
   assert.match(lineOf(REPORTS, "EVE"), /MISMATCH.*failed/);
   assert.match(lineOf(REPORTS, "FAY"), /MISMATCH.*too long/);
   assert.match(lineOf(REPORTS, "GUS"), /MISMATCH.*0 results/);
+  assert.match(lineOf(REPORTS, "JOY"), /MISMATCH.*failed/);
   assert.match(lineOf(REPORTS, "HAL"), /couldn't be tried.*lost\.lua/);
   const kept = await server.recordings(REPORTS);
-  assert.equal(kept.length, 7, "the recordings of checked entries are gone");
+  assert.equal(kept.length, 8, "the recordings of checked entries are gone");
 
   assert.deepEqual(await states(DELETES), { ANN: "waiting", CAT: "waiting" }, summary);
   assert.match(lineOf(DELETES, "BOB"), /MISMATCH, deleted/);
@@ -147,7 +149,7 @@ test("a real recording confirms its score, and what a recording doesn't confirm 
   const next = join(temporary, "next");
   mkdirSync(next);
   const letters = (await collect(games, about, next)).waiting.map((entry) => entry.letters).sort();
-  assert.deepEqual(letters, ["ANN", "BOB", "BOB", "CAT", "CAT", "DAN", "EVE", "FAY", "GUS", "HAL"]);
+  assert.deepEqual(letters, ["ANN", "BOB", "BOB", "CAT", "CAT", "DAN", "EVE", "FAY", "GUS", "HAL", "JOY"]);
 });
 
 test("when a download fails, nothing is held against the score", options, async () => {
@@ -163,6 +165,22 @@ test("when a download fails, nothing is held against the score", options, async 
   assert.equal(untried, waiting.length);
   assert.match(said.join("\n"), /TOM 3000: couldn't be tried \(no example\/replay-game/);
   assert.equal((await states(DELETES)).TOM, "waiting");
+});
+
+test("replays that stopped halfway, or had no time left, are tried again", options, async () => {
+  const games = gamesAt("1".repeat(40));
+  const folder = join(temporary, "halfway");
+  mkdirSync(folder);
+  const { waiting } = await collect(games, about, folder);
+  const lines = async () => {
+    const said = [];
+    assert.equal((await settle(games, about, folder, (line) => said.push(line))).untried, waiting.length);
+    return said;
+  };
+  assert.ok(waiting.length > 0);
+  for (const line of await lines()) assert.match(line, /couldn't be tried \(the replays stopped before it\)/);
+  await replay(games, folder, { host: "nowhere", secondsInAll: -1 });
+  for (const line of await lines()) assert.match(line, /couldn't be tried \(no time was left\)/);
 });
 
 test("a recording is only given for the entry it belongs to", async () => {

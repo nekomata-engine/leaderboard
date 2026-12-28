@@ -77,7 +77,7 @@ export class Leaderboard extends DurableObject {
     for (const socket of ctx.getWebSockets()) socket.close(1000, "idle");
   }
 
-  /** Does what the maintainer's command asks. The caller has checked the key. */
+  /** Does what the maintainer's command or the daily job asks. The caller has checked the key. */
   moderate(fields) {
     return moderate(this.moderation, fields);
   }
