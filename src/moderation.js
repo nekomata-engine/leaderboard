@@ -1,5 +1,6 @@
 import { REFERENCE_LENGTH } from "./admin.js";
 import { KeyedHash } from "./hash.js";
+import { LIST_SIZE } from "./messages.js";
 
 /**
  * @typedef {object} Block
@@ -8,11 +9,23 @@ import { KeyedHash } from "./hash.js";
  *   Forgotten when the player removes their entry
  * @property {number | null} score of that entry
  * @property {number} date in milliseconds since 1970
+ *
+ * @typedef {object} Listed
+ * @property {number} rank
+ * @property {string} letters
+ * @property {number} score
+ * @property {number} startWave
+ * @property {number} wave
+ * @property {number} seconds
+ * @property {number} date in milliseconds since 1970
+ * @property {string | null} version of the game, in an entry that came with a recording
+ * @property {"checked" | "waiting" | "no recording"} state
+ * @property {string} reference of the player
  */
 
 /** Looks after one game's entries for the maintainer. */
 export class Moderation {
-  /** @param {SqlStorage} sql with the table `entries` */
+  /** @param {SqlStorage} sql with the tables `entries` and `recordings` */
   constructor(sql) {
     this.sql = sql;
     this.keyedHash = new KeyedHash(sql);
@@ -26,13 +39,20 @@ export class Moderation {
     `);
   }
 
-  /** @param {number} rules */
-  async list(rules) {
+  /**
+   * @param {number} rules
+   * @param {number} [limit] how many of the best, all without it
+   * @returns {Promise<Listed[]>} best first
+   */
+  async list(rules, limit = -1) {
     const entries = this.sql
       .exec(
-        `SELECT player, letters, score, start_wave AS startWave, wave, seconds, date
-         FROM entries WHERE rules = ? ORDER BY score DESC, date, player`,
-        rules,
+        `SELECT player, letters, score, start_wave AS startWave, wave, seconds, date, version, CASE
+           WHEN version IS NULL THEN 'no recording' WHEN recording IS NULL THEN 'checked' ELSE 'waiting'
+         END AS state
+         FROM entries LEFT JOIN recordings USING (player, rules)
+         WHERE rules = ? ORDER BY score DESC, date, player LIMIT ?`,
+        rules, limit,
       )
       .toArray();
     return Promise.all(
@@ -40,16 +60,68 @@ export class Moderation {
     );
   }
 
+  /** @returns {Promise<Listed[]>} the entries in the list that games show which no replay has confirmed */
+  async waiting(rules) {
+    return (await this.list(rules, LIST_SIZE)).filter(({ state }) => state !== "checked");
+  }
+
   /**
    * @param {string} reference
    * @param {number} rules
-   * @returns the entry that is gone, or null when the player has none under these rules
+   * @param {import("./admin.js").EntryKey} entry
+   * @returns {Promise<string | null>} null when it's gone, or belongs to another entry by now
    */
-  async delete(reference, rules) {
+  async recording(reference, rules, { score, date }) {
     const player = await this.find(reference);
     return (
       this.sql
-        .exec("DELETE FROM entries WHERE player = ? AND rules = ? RETURNING letters, score, rules", player ?? null, rules)
+        .exec(
+          `SELECT recording FROM recordings JOIN entries USING (player, rules)
+           WHERE player = ? AND rules = ? AND score = ? AND date = ?`,
+          player, rules, score, date,
+        )
+        .toArray()[0]?.recording ?? null
+    );
+  }
+
+  /**
+   * Marks an entry as checked, which its recording isn't needed for any more.
+   *
+   * @param {string} reference
+   * @param {number} rules
+   * @param {import("./admin.js").EntryKey} entry
+   * @returns {Promise<boolean>} false when the entry isn't the same any more
+   */
+  async confirm(reference, rules, { score, date }) {
+    const player = await this.find(reference);
+    return (
+      this.sql
+        .exec(
+          `UPDATE recordings SET recording = NULL WHERE player = ? AND rules = ?
+             AND EXISTS (SELECT 1 FROM entries WHERE player = ? AND rules = ? AND score = ? AND date = ?)
+           RETURNING 1`,
+          player, rules, player, rules, score, date,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /**
+   * @param {string} reference
+   * @param {number} rules
+   * @param {import("./admin.js").EntryKey} [entry] deletes that entry only, not one that has replaced it
+   * @returns the entry that is gone, or null when there was none
+   */
+  async delete(reference, rules, entry) {
+    const player = await this.find(reference);
+    const { score = null, date = null } = entry ?? {};
+    return (
+      this.sql
+        .exec(
+          `DELETE FROM entries WHERE player = ? AND rules = ? AND score = ifnull(?, score) AND date = ifnull(?, date)
+           RETURNING letters, score, rules`,
+          player, rules, score, date,
+        )
         .toArray()[0] ?? null
     );
   }
@@ -64,7 +136,7 @@ export class Moderation {
   async block(reference) {
     // Before looking for the entries: a score that arrives meanwhile is refused already
     this.sql.exec("INSERT OR IGNORE INTO blocks (reference, date) VALUES (?, ?)", reference, Date.now());
-    const player = (await this.find(reference)) ?? null;
+    const player = await this.find(reference);
     const gone = this.sql
       .exec("DELETE FROM entries WHERE player = ? RETURNING letters, score, rules", player)
       .toArray()
@@ -95,11 +167,11 @@ export class Moderation {
     this.sql.exec("UPDATE blocks SET letters = NULL, score = NULL WHERE reference = ? AND score IS NOT NULL", reference);
   }
 
-  /** @returns {Promise<string | undefined>} the hash of the player's id, if they have an entry under any rules */
+  /** @returns {Promise<string | null>} the hash of the player's id, or null when they don't have an entry under any rules */
   async find(reference) {
     const players = this.sql.exec("SELECT DISTINCT player FROM entries").toArray().map(({ player }) => player);
     const references = await Promise.all(players.map((player) => this.reference(player)));
-    return players[references.indexOf(reference)];
+    return players[references.indexOf(reference)] ?? null;
   }
 
   /**

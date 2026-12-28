@@ -72,17 +72,20 @@ export async function startServer({
     connect: (path = GAME, address = undefined) => connect(new URL(path, url), address),
 
     /** @param {object[]} entries only the fields that matter to the test */
-    async fill(entries) {
+    async fill(entries, game = GAME) {
       const whole = entries.map((entry, i) => ({
         player: `player-${i}`, rules: RULES, letters: "AAA", score: 1, startWave: 1, wave: 1, seconds: 60, date: i,
         ...entry,
       }));
-      const response = await fetch(new URL(`dev/entries/${GAME}`, url), { method: "POST", body: JSON.stringify(whole) });
+      const response = await fetch(new URL(`dev/entries/${game}`, url), { method: "POST", body: JSON.stringify(whole) });
       if (!response.ok) throw new Error(`filling the list: ${response.status}`);
     },
 
     /** @returns {Promise<object[]>} every entry, with all its fields */
-    entries: async () => (await fetch(new URL(`dev/entries/${GAME}`, url))).json(),
+    entries: async (game = GAME) => (await fetch(new URL(`dev/entries/${game}`, url))).json(),
+
+    /** @returns {Promise<{ player: string, rules: number, version: string, recording: string }[]>} every recording that is kept */
+    recordings: async (game = GAME) => (await fetch(new URL(`dev/recordings/${game}`, url))).json(),
 
     /** @returns {Promise<{ read: number, written: number }>} rows that the server used since the last time */
     usage: async () => (await fetch(new URL(`dev/usage/${GAME}`, url))).json(),

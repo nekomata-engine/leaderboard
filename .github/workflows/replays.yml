@@ -1,0 +1,50 @@
+name: Replays
+
+# Replays the best scores of the games that need recordings. See "Check scores by replaying them"
+# in the README.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: replays
+
+jobs:
+  replays:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # The replays stop after 90 minutes by themselves
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the scores to check
+        id: collect
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: node bin/replays.js collect "$RUNNER_TEMP/replays" --online
+      - name: Install the sandbox
+        if: steps.collect.outputs.waiting != '0'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          # Ubuntu lets no program make a sandbox without this
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # This step runs the games' code, so it must never get a secret
+      - name: Replay them
+        if: steps.collect.outputs.waiting != '0'
+        timeout-minutes: 100
+        run: node bin/replays.js replay "$RUNNER_TEMP/replays"
+      - name: Mark the right ones, and report or delete the others
+        # Also when the replays stopped halfway: the ones that ended count
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.waiting != '0' }}
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: node bin/replays.js settle "$RUNNER_TEMP/replays" --online

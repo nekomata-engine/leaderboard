@@ -1,6 +1,12 @@
 /** What games send and what they get back. The README describes both. */
 
+import { needsRecording } from "./games.js";
+
+/** How many scores the list has. */
+export const LIST_SIZE = 10;
+
 const MAX_BYTES = 1024;
+const MAX_BYTES_WITH_RECORDING = 128 * 1024;
 
 export class Refusal extends Error {}
 
@@ -14,11 +20,18 @@ export class Refusal extends Error {}
  */
 
 /**
+ * @typedef {object} Recording how a run was played
+ * @property {string} recording text that only the game's replay script can read
+ * @property {string} version of the game that made it
+ */
+
+/**
  * @typedef {object} Request
  * @property {string} type a key of READERS
  * @property {number} rules
  * @property {string} [player] the player's id, which works as a password: only its hash may be kept
  * @property {Run} [run] only in a post
+ * @property {Recording} [recorded] only in a post under rules that need one
  * @property {string} [letters] only in a change of letters
  */
 
@@ -32,29 +45,35 @@ const READERS = {
 
 /**
  * @param {string | ArrayBuffer} message
- * @param {number} currentRules the game's current rules version
+ * @param {import("./games.js").Game} game
  * @returns {Request}
  * @throws {Refusal} with the reason, one word
  */
-export function readRequest(message, currentRules) {
+export function readRequest(message, game) {
   if (typeof message !== "string") throw new Refusal("malformed");
-  // A string's bytes are never fewer than its length, so this measures only short ones
-  if (message.length > MAX_BYTES || new TextEncoder().encode(message).length > MAX_BYTES) {
-    throw new Refusal("too-long");
-  }
+  // How long it can be depends on what is in it
+  const isLong = isLongerThan(message, MAX_BYTES);
+  if (isLong && (!game.replays || isLongerThan(message, MAX_BYTES_WITH_RECORDING))) throw new Refusal("too-long");
 
   let request;
   try {
     request = JSON.parse(message);
   } catch {
-    throw new Refusal("malformed");
+    throw new Refusal(isLong ? "too-long" : "malformed");
   }
   const type = request?.type;
+  const isRecorded = type === "post" && needsRecording(game, request.rules);
+  if (isLong && !(isRecorded && request.recording)) throw new Refusal("too-long");
   if (typeof type !== "string" || !Object.hasOwn(READERS, type)) throw new Refusal("malformed");
 
   const { rules } = request;
-  if (!isCount(rules) || rules > currentRules) throw new Refusal("rules");
-  return { type, rules, ...READERS[type](request) };
+  if (!isCount(rules) || rules > game.rules) throw new Refusal("rules");
+  return { type, rules, ...READERS[type](request), ...(isRecorded && { recorded: readRecording(request) }) };
+}
+
+/** @param {string} text whose bytes are never fewer than its length, so only short ones are encoded */
+function isLongerThan(text, bytes) {
+  return text.length > bytes || new TextEncoder().encode(text).length > bytes;
 }
 
 /** Whether a value is a whole number from 1 up. */
@@ -79,6 +98,13 @@ function readRun({ letters, score, start_wave: startWave, wave, seconds }) {
   if (!isCount(startWave) || !isCount(wave) || wave < startWave) throw new Refusal("wave");
   if (!Number.isFinite(seconds) || seconds < 0) throw new Refusal("seconds");
   return { letters, score, startWave, wave, seconds };
+}
+
+/** @returns {Recording} */
+function readRecording({ recording, version }) {
+  if (typeof recording !== "string" || recording === "") throw new Refusal("recording");
+  if (typeof version !== "string") throw new Refusal("version");
+  return { recording, version };
 }
 
 /**

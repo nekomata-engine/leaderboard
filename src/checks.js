@@ -28,3 +28,14 @@ export function checkRun({ letters, score, startWave, wave, seconds }, game) {
   if (score > waves * ceiling.perWave + sumOfNumbers * ceiling.perWaveNumber) throw new Refusal("too-high");
   if (seconds < waves * secondsPerWave) throw new Refusal("too-fast");
 }
+
+/**
+ * Refuses a recording that no replay could be tried with.
+ *
+ * @param {import("./messages.js").Recording} recorded
+ * @param {import("./games.js").Game} game one that needs recordings
+ * @throws {Refusal}
+ */
+export function checkVersion({ version }, game) {
+  if (!Object.hasOwn(game.replays.versions, version)) throw new Refusal("version");
+}
