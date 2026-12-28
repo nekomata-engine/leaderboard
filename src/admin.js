@@ -1,4 +1,4 @@
-/** What the maintainer's command (`bin/scores.js`) asks of a leaderboard, and who may ask. */
+/** What the maintainer's command (`bin/scores.js`) and the daily job (`bin/replays.js`) ask of a leaderboard, and who may ask. */
 import { GAMES, isListed } from "./games.js";
 
 export const ADMIN_PATH = "/admin/";
@@ -15,23 +15,30 @@ export const REFERENCE = new RegExp(`^[0-9a-f]{${REFERENCE_LENGTH}}$`);
  * @typedef {object} Fields
  * @property {string} action a key of ACTIONS
  * @property {number} rules whose list it's about, the current one unless the request says so
- * @property {string} [reference] of a player. Only `list` and `blocked` do without it.
+ * @property {string} [reference] of a player. The actions in WITHOUT_REFERENCE do without it.
+ * @property {EntryKey} [entry] of theirs that is meant. When they have replaced it, nothing happens
+ *
+ * @typedef {{ score: number, date: number }} EntryKey what tells an entry from the player's earlier and later ones
  */
 
 /**
- * What the command can ask. Each gets the game's moderation and the fields of the request.
+ * What can be asked. Each gets the game's moderation and the fields of the request.
  *
  * @type {Record<string, (moderation: import("./moderation.js").Moderation, fields: Fields) => unknown>}
  */
 const ACTIONS = {
   list: (moderation, { rules }) => moderation.list(rules),
-  delete: (moderation, { reference, rules }) => moderation.delete(reference, rules),
+  delete: (moderation, { reference, rules, entry }) => moderation.delete(reference, rules, entry),
   block: (moderation, { reference }) => moderation.block(reference),
   unblock: (moderation, { reference }) => moderation.unblock(reference),
   blocked: (moderation) => moderation.blocked(),
+  waiting: (moderation, { rules }) => moderation.waiting(rules),
+  recording: (moderation, { reference, rules, entry }) => moderation.recording(reference, rules, entry),
+  confirm: (moderation, { reference, rules, entry }) => moderation.confirm(reference, rules, entry),
 };
 
-const WITHOUT_REFERENCE = ["list", "blocked"];
+const WITHOUT_REFERENCE = ["list", "blocked", "waiting"];
+const WITH_ENTRY = ["recording", "confirm"];
 
 /**
  * Answers a request to `/admin/<game id>`. Without the right key the answer is
@@ -74,9 +81,14 @@ function readFields(body, currentRules) {
   } catch {
     return undefined;
   }
-  const { action, rules = currentRules, reference } = fields ?? {};
+  const { action, rules = currentRules, reference, entry } = fields ?? {};
   if (typeof action !== "string" || !Object.hasOwn(ACTIONS, action)) return undefined;
   if (!Number.isSafeInteger(rules) || rules < 1) return undefined;
   if (!WITHOUT_REFERENCE.includes(action) && !(typeof reference === "string" && REFERENCE.test(reference))) return undefined;
-  return { action, rules, reference };
+  if (entry === undefined ? WITH_ENTRY.includes(action) : !isEntryKey(entry)) return undefined;
+  return { action, rules, reference, entry };
+}
+
+function isEntryKey(value) {
+  return Number.isSafeInteger(value?.score) && Number.isSafeInteger(value.date);
 }

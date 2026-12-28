@@ -118,7 +118,7 @@ test("no address, nor anything that follows from one, is stored or logged", asyn
     const first = await guarded.connect(GAME, "203.0.113.80");
     await first.ask(post);
     const { connections, ...before } = await guarded.stored();
-    assert.deepEqual(Object.keys(before).sort(), ["blocks", "entries", "reference_key", "values"]);
+    assert.deepEqual(Object.keys(before).sort(), ["blocks", "entries", "recordings", "reference_key", "values"]);
     assert.equal(before.entries.length, 1);
 
     // The same post from elsewhere changes no score, so any change would come from the address

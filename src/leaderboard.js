@@ -1,13 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { moderate } from "./admin.js";
-import { checkLetters, checkRun } from "./checks.js";
+import { checkLetters, checkRun, checkVersion } from "./checks.js";
 import { GAMES } from "./games.js";
 import { hash } from "./hash.js";
 import { DAY, Limits, network, SHORT, TooOften } from "./limits.js";
-import { listAnswer, readRequest, refusedAnswer, Refusal } from "./messages.js";
+import { LIST_SIZE, listAnswer, readRequest, refusedAnswer, Refusal } from "./messages.js";
 import { Moderation } from "./moderation.js";
-
-const LIST_SIZE = 10;
+import { Recordings } from "./recordings.js";
 
 /**
  * What each type of message changes before it's answered with the list. A type
@@ -20,9 +19,9 @@ const LIST_SIZE = 10;
  * @property {string} reference the maintainer's name for them
  */
 const CHANGES = {
-  post: (leaderboard, { playerHash, reference, rules, run }) => {
+  post: (leaderboard, { playerHash, reference, rules, run, recorded }) => {
     if (leaderboard.moderation.isBlocked(reference)) throw new Refusal("blocked");
-    leaderboard.save({ player: playerHash, rules, ...run, date: Date.now() });
+    leaderboard.save({ player: playerHash, rules, ...run, date: Date.now() }, recorded);
   },
   letters: (leaderboard, { playerHash, letters }) => leaderboard.sign(playerHash, letters),
   remove: (leaderboard, { playerHash, reference }) => {
@@ -73,6 +72,7 @@ export class Leaderboard extends DurableObject {
       CREATE INDEX IF NOT EXISTS best_first ON entries (rules, score DESC, date, player);
     `);
     this.moderation = new Moderation(this.sql);
+    this.recordings = new Recordings(this.sql);
     // Any connection that exists already is one from before the server slept
     for (const socket of ctx.getWebSockets()) socket.close(1000, "idle");
   }
@@ -173,12 +173,13 @@ export class Leaderboard extends DurableObject {
     try {
       this.countSource(this.sources.get(socket));
       const game = GAMES[this.ctx.id.name];
-      const request = readRequest(message, game.rules);
+      const request = readRequest(message, game);
       run = request.run;
       const sender = request.player && (await this.identify(request.player));
       if (sender) this.limits.count(sender.playerHash, this.env.PLAYER_LIMIT);
       if (request.letters) checkLetters(request.letters);
       if (run) checkRun(run, game);
+      if (request.recorded) checkVersion(request.recorded, game);
       CHANGES[request.type]?.(this, { ...request, ...sender });
       const own = sender && this.place(sender.playerHash, request.rules);
       return listAnswer(this.best(request.rules), own, request.type === "remove");
@@ -221,16 +222,21 @@ export class Leaderboard extends DurableObject {
       .toArray()[0];
   }
 
-  /** @param {Entry} entry counts only when it beats the player's score under the same rules */
-  save(entry) {
-    this.sql.exec(
+  /**
+   * @param {Entry} entry counts only when it beats the player's score under the same rules
+   * @param {import("./messages.js").Recording} [recorded]
+   */
+  save(entry, recorded) {
+    const saved = this.sql.exec(
       `INSERT INTO entries (player, rules, letters, score, start_wave, wave, seconds, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (player, rules) DO UPDATE SET
          letters = excluded.letters, score = excluded.score, start_wave = excluded.start_wave,
          wave = excluded.wave, seconds = excluded.seconds, date = excluded.date
-       WHERE excluded.score > entries.score`,
+       WHERE excluded.score > entries.score
+       RETURNING 1`,
       entry.player, entry.rules, entry.letters, entry.score, entry.startWave, entry.wave, entry.seconds, entry.date,
     );
+    if (saved.toArray().length > 0) this.recordings.replace(entry, recorded);
   }
 
   /**

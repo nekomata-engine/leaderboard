@@ -7,6 +7,18 @@
  * @property {{ perWave: number, perWaveNumber: number }} ceiling the most points that a run can make:
  *   `perWave` for each wave it reached, plus `perWaveNumber` times that wave's number
  * @property {number} secondsPerWave the least time that each wave takes, the one reached included
+ * @property {Replays} [replays] only for a game whose posts need a recording, which a daily job replays
+ *
+ * @typedef {object} Replays
+ * @property {number} since the first rules version under which every post needs a recording
+ * @property {"report" | "delete"} mismatches what happens to a score that its replay doesn't confirm
+ * @property {Record<string, GameVersion>} versions the versions of the game that can post
+ *
+ * @typedef {object} GameVersion where to get what made a recording
+ * @property {string} repository a public one on GitHub, such as "example/game"
+ * @property {string} commit its full SHA
+ * @property {string} engine the Nekomata release, such as "4.2.0"
+ * @property {string} script the replay script, in the repository's top folder
  */
 
 /**
@@ -24,6 +36,14 @@ export const GAMES = {
     rules: 1, lastStartWave: 1, lastWave: 1, ceiling: { perWave: 20_000, perWaveNumber: 0 }, secondsPerWave: 30,
   },
 };
+
+/**
+ * @param {Game} game
+ * @param {number} rules
+ */
+export function needsRecording(game, rules) {
+  return game.replays !== undefined && rules >= game.replays.since;
+}
 
 /** @param {string} id */
 export function isListed(id) {
