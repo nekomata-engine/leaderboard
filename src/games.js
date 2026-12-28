@@ -35,6 +35,9 @@ export const GAMES = {
   "com.kc00l.mypong": {
     rules: 1, lastStartWave: 1, lastWave: 1, ceiling: { perWave: 20_000, perWaveNumber: 0 }, secondsPerWave: 30,
   },
+  "com.kc00l.tsuki-defender": {
+    rules: 1, lastStartWave: 1, lastWave: 5, ceiling: { perWave: 2_200, perWaveNumber: 0 }, secondsPerWave: 4,
+  },
 };
 
 /**

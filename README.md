@@ -108,6 +108,18 @@ A run is one Match against the CPU opponent. It has no waves, so it always sends
   and none made more than 3 a second. 20,000 takes 2,000 Returns that all count in full: at
   3 a second, nearly two hours.
 
+### Where Tsuki Defender's numbers come from
+
+A run is one leg of five waves, always from the first. These numbers follow from its rules, so no
+run can go past them. Raise them here before a version with more waves or points is published.
+
+- **2,200 points a wave.** An invader counts once, and the waves hold a fixed number of them:
+  5,800 points in all. A win adds 50 for each of the 100 points of integrity the Moon can have
+  left. So the most is 10,800, where the ceiling is 11,000. A run that ends sooner has at most
+  600 points in wave 1, 1,500 in wave 2, 2,800 in wave 3 and 3,700 in wave 4.
+- **4 seconds a wave.** The first invader arrives after 5.25 seconds, and nothing scores before.
+  Each wave but the last is followed by a pause of 4 seconds or more.
+
 ## What goes over the connection
 
 A game doesn't have to write this itself: the
