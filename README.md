@@ -65,6 +65,9 @@ game can send a believable score anyway. Every rules version uses the same numbe
 
 The server refuses every game that isn't in this file.
 
+A game can also have its best scores
+[checked by replaying them](#check-scores-by-replaying-them).
+
 ### Where OBSI's numbers come from
 
 **No run by a person was available.** The numbers rest on OBSI's rules, and on simulated
@@ -114,7 +117,8 @@ is one Lua file to copy.
 A game connects to `/<game id>`, such as `ws://localhost:8787/com.kc00l.obsi`. A
 game that isn't listed gets HTTP status 404, so its connection never opens.
 
-The game sends JSON text messages of up to 1024 bytes. Each gets one answer: a text
+The game sends JSON text messages of up to 1024 bytes, or 128 KB (131,072 bytes) for a post
+with a [recording](#check-scores-by-replaying-them). Each gets one answer: a text
 message of one or more lines, with fields separated by tabs. The first field of a
 line says what the line is. A game should skip lines and fields that it doesn't know,
 so that later versions of the server can add some.
@@ -159,6 +163,10 @@ their score.
 | `start_wave` | the wave the run started from, from 1 to the game's `lastStartWave` |
 | `wave`       | the wave the run reached, from `start_wave` to the game's `lastWave` |
 | `seconds`    | how long the run took, 0 or more                     |
+| `recording`  | how the run was played, as text. Only for a game and rules that [need it](#check-scores-by-replaying-them) |
+| `version`    | the version of the game that made the recording, one of those in `src/games.js` |
+
+Under rules that need no recording, the server ignores the last two.
 
 A player has one entry for each rules version: their best score. A score that isn't
 better changes nothing, the letters included: to change those, send
@@ -214,7 +222,7 @@ refused	malformed
 | Reason      | The message                                                         |
 | ----------- | ------------------------------------------------------------------- |
 | `malformed` | isn't a JSON text message of a known `type`                         |
-| `too-long`  | is longer than 1024 bytes                                           |
+| `too-long`  | is longer than 1024 bytes, or 128 KB for a post with a recording    |
 | `rules`     | has no valid rules version, or one above the game's in `src/games.js` |
 | `player`    | has a `player` that isn't an id, or has none and isn't a `list`     |
 | `letters`   | has other letters than three from A to Z, or ones on the refused list in `src/letters.js` |
@@ -223,6 +231,8 @@ refused	malformed
 | `seconds`   | has no valid number of seconds                                      |
 | `too-high`  | has a score over the game's ceiling for its waves                   |
 | `too-fast`  | has a score made in less than the shortest time for its waves       |
+| `recording` | is a post without a recording, under rules that need one            |
+| `version`   | is a post with a recording from a version of the game that isn't in `src/games.js` |
 | `too-often` | comes from a player or an internet address that [sends too often](#limits-on-sending) |
 | `blocked`   | is a post from a player the maintainer [blocked](#look-after-the-scores) |
 
@@ -301,7 +311,9 @@ npm run scores -- clear
 
 - `list` shows all the scores under the current rules. The last column is the
   player's **reference**, which the other commands take. It stays the same whatever
-  happens to the scores, and nobody can post or change anything with it.
+  happens to the scores, and nobody can post or change anything with it. For a game with
+  recordings, one more column says how each [replay](#check-scores-by-replaying-them) went:
+  `checked`, `waiting` or `no recording`.
 - `delete` removes the player's entry from the list. They can post again.
 - `block` removes all of the player's entries, older rules included, and refuses
   their next scores. It works on a player without an entry too. A blocked player can
@@ -344,6 +356,152 @@ The command sends the key in the `Authorization` header, over HTTPS only. Withou
 HTTPS it talks to nothing but your own machine. It sends the saved key to the online
 server only.
 
+## Check scores by replaying them
+
+A modified game can send a believable fake. To find those, a game can send a recording
+of each run. Once a day, a GitHub job (`.github/workflows/replays.yml`) plays the
+recordings behind the game's top 10 again, with the game's own code:
+
+- **The same score, waves and duration**: the entry is marked as checked, and its
+  recording is deleted.
+- **Something else**, or a replay that fails, takes more than 2 minutes or gives no result:
+  a mismatch. The job reports it, or also deletes the entry.
+- **It couldn't be tried**, because a download failed for example: the entry waits for the
+  next day, and the job fails, so that GitHub sends the maintainer an email.
+
+The job's summary lists all of them. A replay only proves that the recording leads to the
+score. It doesn't catch a bot, or a run played in slow motion.
+
+### Opt in
+
+Add `replays` to the game in `src/games.js`, and raise `rules`:
+
+```js
+"com.example.game": {
+  rules: 2, /* and the other numbers */
+  replays: {
+    since: 2,
+    mismatches: "report",
+    versions: {
+      "1.4.0": { repository: "example/game", commit: "<full SHA>", engine: "4.2.0", script: "replay.lua" },
+    },
+  },
+},
+```
+
+- `since` is the first rules version that needs recordings. Under it and later ones, a post
+  without a recording is refused. Under older rules nothing changes, so older copies of the
+  game keep posting to their own list. Take a new rules version: entries that are in a list
+  already have no recording, and can't be checked.
+- `mismatches` is `"report"` or `"delete"`. Start with `"report"`, for about two weeks. If
+  every mismatch was a fake, change it to `"delete"`. A player whose entry is deleted isn't
+  blocked.
+- `versions` holds each version of the game that can post: its public GitHub repository, the
+  exact commit, the Nekomata release that runs it, and the replay script. Add a new version
+  here before you publish it. Keep the older ones for as long as copies of them are played. The job
+  doesn't fetch git submodules.
+
+With the [leaderboard library](https://nekomata-engine.github.io/community/libraries/leaderboard.html),
+the game passes its `version` to `setup` and a `recording` to each `post`.
+
+The server keeps a recording until its score is checked, the player beats it, or the entry
+goes away. Only the best 100 entries under each rules version keep one, so that nobody can
+fill the storage.
+
+### The replay script
+
+The job runs the script with `nekomata check`. The script is in the repository's top
+folder, so it can `require` the game's modules. It reads the recording from the file that the
+environment variable `REPLAY_RECORDING` names, plays it, prints one line and quits:
+
+```text
+replayed	<score>	<starting wave>	<wave reached>	<seconds>
+```
+
+The fields are separated by tabs. The numbers have to be the ones that the game posted; the
+seconds can differ by less than 0.001. A game without waves prints 1 for both.
+
+```lua
+local Game = require("game")
+
+function _init()
+  local file = assert(io.open(os.getenv("REPLAY_RECORDING"), "rb"))
+  State = { game = Game.from_recording(file:read("a")) }
+  file:close()
+end
+
+function _update()
+  for _ = 1, 10000 do -- steps
+    if not Game.replay_step(State.game) then
+      local run = Game.result(State.game)
+      print(("replayed\t%d\t%d\t%d\t%.17g"):format(run.score, run.start_wave, run.wave, run.seconds))
+      neko.quit()
+      return
+    end
+  end
+end
+```
+
+`nekomata check` stops an `_init` or an `_update` that takes 10 seconds, so a long run is
+spread over several updates. `test/replay-game/` holds a whole example.
+
+To try it on your machine: `REPLAY_RECORDING=run.txt nekomata check replay.lua --frames 1000000`.
+
+**Treat a recording as data from a stranger.** Read numbers from it with
+`string.match` or `string.unpack`. Never pass it to `load`, to `os.execute` or to anything
+else that runs it.
+
+### What the game must do
+
+A replay has to go through exactly the same run, on another machine:
+
+- **Fixed steps.** The game advances by the same time in each step, whatever the frame rate,
+  and the recording holds the input of each step. Count the steps to get the seconds.
+- **A seed for each run.** Call `math.randomseed` when the run starts, and put the seed in the
+  recording.
+- **Nothing else changes the run**: not the clock, the save, the settings or the window's
+  size. If one does, such as an upgrade bought earlier, put it in the recording.
+- **No random numbers from the run's sequence while drawing**, or in effects that depend on
+  the frame rate. Give those their own random numbers.
+- **A sine and cosine in plain arithmetic**, where they change the run. `math.sin` and
+  `math.cos` can differ in the last bits between computers. `math.sqrt` was the same on Linux
+  and in Chromium.
+
+Windows, macOS, Android and browsers other than Chromium haven't been compared yet. That is
+one more reason to start with `"report"`.
+
+### The job's key
+
+The job needs [the online server's key](#the-key-of-the-online-server), as a secret of this
+repository. Without a game that opted in, it does nothing and needs no key.
+
+```sh
+gh secret set ADMIN_KEY --repo nekomata-engine/leaderboard < ~/.config/nekomata-leaderboard/admin-key
+```
+
+Do it again after each `npm run online-key`, because the old key stops working.
+
+To start the job by hand, run
+`gh workflow run Replays --repo nekomata-engine/leaderboard`.
+
+**GitHub switches a schedule off after 60 days without activity in a public repository.** It
+sends an email first. To switch it on again:
+`gh workflow enable Replays --repo nekomata-engine/leaderboard`.
+
+The job has three steps, and only the first and the last get the key. The one between them
+runs the games in a sandbox ([bubblewrap](https://github.com/containers/bubblewrap)), without
+a network, a secret or any file but the engine, the game, the recording and the system's
+programs. The job's log is public, so it never shows a recording or anything that stands for a
+player.
+
+To look at a mismatch, get the recordings to your own machine:
+
+```sh
+node bin/replays.js collect /tmp/replays --online
+```
+
+`waiting.json` in that folder names each entry's recording. Delete the folder afterwards.
+
 ## Tests
 
 ```sh
@@ -359,6 +517,10 @@ that games copy, and a released Nekomata, and plays a small game against the ser
 fails when an answer changes in a way that the library can't read. It needs `xvfb-run` and
 Linux on x64, and is skipped elsewhere. To try another copy of the library, run
 `LIBRARY_FILE=path/to/leaderboard.lua npm test`.
+
+`test/replays.test.js` runs the daily job's steps on the small game in `test/replay-game/`. It
+needs [bubblewrap](https://github.com/containers/bubblewrap) (`sudo apt install bubblewrap`) and
+Linux on x64, and is mostly skipped elsewhere.
 
 ## Put it online
 
@@ -454,6 +616,7 @@ Measured on the local server, in rows:
 | a player's first post               | the same                          | 3       |
 | a better score                      | the same                          | 2       |
 | a post or letters that change nothing | the same                        | 0       |
+| a post with a recording that is kept | up to about 250 more             | 2 to 4 more |
 
 The timer that closes idle connections writes a row too, about once for each connection.
 
@@ -486,9 +649,11 @@ shows the rows used since the last time you opened it, without the timer's.
 - `src/hash.js`: the hashes that stand for players' ids
 - `src/messages.js`: reads what games send and writes the answers
 - `src/admin.js`: checks the maintainer's key and reads what the command asks
-- `src/moderation.js`: lists, deletes and blocks
+- `src/moderation.js`: lists, deletes, blocks, and which scores wait for a replay
+- `src/recordings.js`: keeps the recordings that wait for a replay
 - `bin/scores.js`: the maintainer's command
-- `dev/`: made-up scores, and a look at the entries, the rows used and all that is stored, for
+- `bin/replays.js`, `replays/`: the daily job that replays the best scores
+- `dev/`: made-up scores and games, and a look at the entries, the rows used and all that is stored, for
   your own machine only
 - `test/`: the tests, and `test/server.js`, which starts a server for them
 

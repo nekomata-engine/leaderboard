@@ -2,7 +2,8 @@
 -- library.test.js, which reads what it prints. It draws nothing.
 
 Leaderboard = require("leaderboard")
-Leaderboard.setup(require("settings"))
+local settings = require("settings")
+Leaderboard.setup(settings)
 
 local STEP_SECONDS = 10
 
@@ -26,7 +27,7 @@ local STEPS = {
     name = "post a score",
     start = function(board)
       Leaderboard.sign(board, "NEK")
-      Leaderboard.post(board, { score = 1200, seconds = 95.5 })
+      Leaderboard.post(board, { score = 1200, seconds = 95.5, recording = settings.recording })
     end,
     done = function(board)
       local entry = own_entry(board)
