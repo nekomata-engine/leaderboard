@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { postOf, startServer } from "./server.js";
+import { playerId, postOf, startServer } from "./server.js";
 
 let server, game;
 before(async () => {
@@ -79,10 +79,20 @@ test("mypong's Matches count as one wave, with a ceiling and a shortest time of 
 
 test("Tsuki Defender's best possible run is taken, and no more than its ceiling", async () => {
   const tsuki = await server.connect("com.kc00l.tsuki-defender");
-  const run = { rules: 1, start_wave: 1, wave: 5, seconds: 90 };
+  const run = { rules: 2, start_wave: 1, wave: 5, seconds: 90 };
   assert.equal(await tsuki.ask(postOf("tsu", { ...run, score: 11_001 })), "refused\ttoo-high");
   assert.equal(await tsuki.ask(postOf("tsu", { ...run, seconds: 19, score: 900 })), "refused\ttoo-fast");
   assert.equal(await tsuki.ask(postOf("tsu", { ...run, wave: 6, score: 900 })), "refused\twave");
   assert.match(await tsuki.ask(postOf("tsu", { ...run, score: 10_800 })), /\nown\t1\t10800$/);
+  await tsuki.close();
+});
+
+test("Tsuki Defender 0.6 still posts, in the list of its own rules", async () => {
+  const tsuki = await server.connect("com.kc00l.tsuki-defender");
+  const run = { start_wave: 1, wave: 5, seconds: 90 };
+  const old = await tsuki.ask(postOf("old", { ...run, rules: 1, letters: "OLD", score: 9_000 }));
+  assert.equal(old, "list\nentry\t1\tOLD\t9000\nown\t1\t9000");
+  assert.doesNotMatch(await tsuki.ask(postOf("new", { ...run, rules: 2, letters: "NEW", score: 5_000 })), /OLD/);
+  assert.equal(await tsuki.ask({ type: "list", rules: 1, player: playerId("old") }), old);
   await tsuki.close();
 });

@@ -113,6 +113,10 @@ A run is one Match against the CPU opponent. It has no waves, so it always sends
 A run is one leg of five waves, always from the first. These numbers follow from its rules, so no
 run can go past them. Raise them here before a version with more waves or points is published.
 
+Rules 1 are those of version 0.6. Under rules 2 a lost leg can be tried again, and an invader hit by
+one that counts also counts. Neither changes the numbers below: a retry takes the leg's points back,
+and its time is added to the run's.
+
 - **2,200 points a wave.** An invader counts once, and the waves hold a fixed number of them:
   5,800 points in all. A win adds 50 for each of the 100 points of integrity the Moon can have
   left. So the most is 10,800, where the ceiling is 11,000. A run that ends sooner has at most
