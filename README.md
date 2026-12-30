@@ -110,19 +110,24 @@ A run is one Match against the CPU opponent. It has no waves, so it always sends
 
 ### Where Tsuki Defender's numbers come from
 
-A run is one leg of five waves, always from the first. These numbers follow from its rules, so no
-run can go past them. Raise them here before a version with more waves or points is published.
+A run is two legs: Blockade, with five formations, then the Moon leg, with five waves. The game sends
+as the wave how many of these the run reached, so 10 at most, always from the first. These numbers
+follow from its rules, so no run can go past them. Raise them here before a version with more legs,
+formations, waves or points is published.
 
-Rules 1 are those of version 0.6. Under rules 2 a lost leg can be tried again, and an invader hit by
-one that counts also counts. Neither changes the numbers below: a retry takes the leg's points back,
-and its time is added to the run's.
+Rules 1 are those of version 0.6, which had only the Moon leg. Rules 2 were never released. Under rules 3
+a run starts with Blockade, a lost leg can be tried again, and an invader hit by one that counts also
+counts. A retry takes the leg's points back, and its time is added to the run's.
 
-- **2,200 points a wave.** An invader counts once, and the waves hold a fixed number of them:
-  5,800 points in all. A win adds 50 for each of the 100 points of integrity the Moon can have
-  left. So the most is 10,800, where the ceiling is 11,000. A run that ends sooner has at most
-  600 points in wave 1, 1,500 in wave 2, 2,800 in wave 3 and 3,700 in wave 4.
-- **4 seconds a wave.** The first invader arrives after 5.25 seconds, and nothing scores before.
-  Each wave but the last is followed by a pause of 4 seconds or more.
+- **3,750 points a formation or wave.** That is the best formation: three invaders of 250 points, at
+  five times their value, the most that a chain gives. All five give at most 13,500, and a win of
+  Blockade adds 4,000 for a rat that was never hurt. The Moon leg gives at most 10,800: 5,800 for its
+  invaders, and 50 for each of the 100 points of integrity the Moon can have left. So the most is
+  28,300, where the ceiling is 37,500.
+- **2.5 seconds a formation or wave.** The first formation arrives after 4.15 seconds, and each later one at
+  least 3.4 seconds after the one before. So the Moon leg, the sixth step, starts after 17.75
+  seconds at the soonest, where the least is 15. The Moon leg's first invader arrives 5.25 seconds after
+  it starts, and each of its waves but the last is followed by a pause of 4 seconds or more.
 
 ## What goes over the connection
 
