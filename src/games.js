@@ -35,9 +35,9 @@ export const GAMES = {
   "com.kc00l.mypong": {
     rules: 1, lastStartWave: 1, lastWave: 1, ceiling: { perWave: 20_000, perWaveNumber: 0 }, secondsPerWave: 30,
   },
-  // Rules 1 are those of the released 0.6
+  // Rules 1 are those of the released 0.6. A wave is also a formation of Blockade
   "com.kc00l.tsuki-defender": {
-    rules: 2, lastStartWave: 1, lastWave: 5, ceiling: { perWave: 2_200, perWaveNumber: 0 }, secondsPerWave: 4,
+    rules: 3, lastStartWave: 1, lastWave: 12, ceiling: { perWave: 3_750, perWaveNumber: 0 }, secondsPerWave: 3,
   },
 };
 
