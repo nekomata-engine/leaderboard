@@ -37,7 +37,7 @@ export const GAMES = {
   },
   // Rules 1 are those of the released 0.6. A wave is also a formation of Blockade
   "com.kc00l.tsuki-defender": {
-    rules: 3, lastStartWave: 1, lastWave: 12, ceiling: { perWave: 3_750, perWaveNumber: 0 }, secondsPerWave: 3,
+    rules: 3, lastStartWave: 1, lastWave: 10, ceiling: { perWave: 3_750, perWaveNumber: 0 }, secondsPerWave: 2.5,
   },
 };
 

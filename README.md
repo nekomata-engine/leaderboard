@@ -110,8 +110,8 @@ A run is one Match against the CPU opponent. It has no waves, so it always sends
 
 ### Where Tsuki Defender's numbers come from
 
-A run is two legs: Blockade, with seven formations, then the Moon leg, with five waves. The game sends
-as the wave how many of these the run reached, so 12 at most, always from the first. These numbers
+A run is two legs: Blockade, with five formations, then the Moon leg, with five waves. The game sends
+as the wave how many of these the run reached, so 10 at most, always from the first. These numbers
 follow from its rules, so no run can go past them. Raise them here before a version with more legs,
 formations, waves or points is published.
 
@@ -120,12 +120,13 @@ a run starts with Blockade, a lost leg can be tried again, and an invader hit by
 counts. A retry takes the leg's points back, and its time is added to the run's.
 
 - **3,750 points a formation or wave.** That is the best formation: three invaders of 250 points, at
-  five times their value, the most that a chain gives. All seven give at most 16,750, and a win of
+  five times their value, the most that a chain gives. All five give at most 13,500, and a win of
   Blockade adds 4,000 for a rat that was never hurt. The Moon leg gives at most 10,800: 5,800 for its
   invaders, and 50 for each of the 100 points of integrity the Moon can have left. So the most is
-  31,550, where the ceiling is 45,000.
-- **3 seconds a formation or wave.** The first formation arrives after 4.15 seconds, and each later one at
-  least 3.4 seconds after the one before. The Moon leg's first invader arrives 5.25 seconds after
+  28,300, where the ceiling is 37,500.
+- **2.5 seconds a formation or wave.** The first formation arrives after 4.15 seconds, and each later one at
+  least 3.4 seconds after the one before. So the Moon leg, the sixth step, starts after 17.75
+  seconds at the soonest, where the least is 15. The Moon leg's first invader arrives 5.25 seconds after
   it starts, and each of its waves but the last is followed by a pause of 4 seconds or more.
 
 ## What goes over the connection
