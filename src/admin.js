@@ -28,6 +28,9 @@ export const REFERENCE = new RegExp(`^[0-9a-f]{${REFERENCE_LENGTH}}$`);
  */
 const ACTIONS = {
   list: (moderation, { rules }) => moderation.list(rules),
+  flagged: (moderation, { rules }) => moderation.listFlagged(rules),
+  accept: (moderation, { reference, rules }) => moderation.accept(reference, rules),
+  reject: (moderation, { reference, rules }) => moderation.reject(reference, rules),
   delete: (moderation, { reference, rules, entry }) => moderation.delete(reference, rules, entry),
   block: (moderation, { reference }) => moderation.block(reference),
   unblock: (moderation, { reference }) => moderation.unblock(reference),
@@ -37,7 +40,7 @@ const ACTIONS = {
   confirm: (moderation, { reference, rules, entry }) => moderation.confirm(reference, rules, entry),
 };
 
-const WITHOUT_REFERENCE = ["list", "blocked", "waiting"];
+const WITHOUT_REFERENCE = ["list", "flagged", "blocked", "waiting"];
 const WITH_ENTRY = ["recording", "confirm"];
 
 /**

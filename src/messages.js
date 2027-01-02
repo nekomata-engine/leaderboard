@@ -110,11 +110,13 @@ function readRecording({ recording, version }) {
 /**
  * @param {{ letters: string, score: number }[]} entries best first
  * @param {{ rank: number, score: number }} [own] the place of the player who asked
+ * @param {number} [flagged] their score that waits for the maintainer
  * @param {boolean} [removed] whether it answers a removal
  */
-export function listAnswer(entries, own, removed = false) {
+export function listAnswer(entries, own, flagged, removed = false) {
   const lines = ["list", ...entries.map(({ letters, score }, i) => `entry\t${i + 1}\t${letters}\t${score}`)];
   if (own) lines.push(`own\t${own.rank}\t${own.score}`);
+  if (flagged !== undefined) lines.push(`flagged\t${flagged}`);
   if (removed) lines.push("removed");
   return lines.join("\n");
 }

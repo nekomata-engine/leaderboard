@@ -9,13 +9,10 @@ before(async () => {
 });
 after(() => server.stop());
 
-test("the log says why a message was refused, with the numbers of a run and nothing else that the game sent", async () => {
+test("the log says why a message was refused or a score flagged, with the numbers of a run and nothing else that the game sent", async () => {
   const player = playerId("jan");
   const run = "score 1, starting wave 1, wave 10, 600 seconds";
   const refused = [
-    ["too-high", { score: 987_654_321 }, "score 987654321, starting wave 1, wave 10, 600 seconds"],
-    ["too-fast", { start_wave: 4, wave: 9, seconds: 4.26 }, "score 1, starting wave 4, wave 9, 4 seconds"],
-    ["wave", { start_wave: 11, wave: 8765 }, "score 1, starting wave 11, wave 8765, 600 seconds"],
     ["letters", { letters: "KKK" }, run],
     ["letters", { letters: "typed-letters" }],
     ["score", { score: "typed-score" }],
@@ -23,7 +20,13 @@ test("the log says why a message was refused, with the numbers of a run and noth
     ["seconds", { seconds: "typed-seconds" }],
     ["player", { player: "typed-player" }],
   ];
+  const flagged = [
+    ["too-high", { score: 987_654_321 }, "score 987654321, starting wave 1, wave 10, 600 seconds"],
+    ["too-fast", { start_wave: 4, wave: 9, seconds: 4.26 }, "score 1, starting wave 4, wave 9, 4 seconds"],
+    ["wave", { start_wave: 11, wave: 8765 }, "score 1, starting wave 11, wave 8765, 600 seconds"],
+  ];
   const game = await server.connect();
+  for (const [, fields] of flagged) assert.match(await game.ask(postOf("jan", fields)), /\nflagged\t/);
   for (const [reason, fields] of refused) {
     assert.equal(await game.ask(postOf("jan", fields)), `refused\t${reason}`);
   }
@@ -36,6 +39,11 @@ test("the log says why a message was refused, with the numbers of a run and noth
   assert.deepEqual(
     lines.map((line) => line.match(/Refused a message for com\.kc00l\.obsi: (.*)$/)?.[1]),
     [...refused.map(([reason, , numbers]) => (numbers ? `${reason} (${numbers})` : reason)), "malformed"],
+  );
+  const flags = server.log().split("\n").filter((line) => line.includes("Flagged"));
+  assert.deepEqual(
+    flags.map((line) => line.match(/Flagged a score for com\.kc00l\.obsi: (.*)$/)?.[1]),
+    flagged.map(([limit, , numbers]) => `${limit} (${numbers})`),
   );
   assert.doesNotMatch(server.log(), /KKK|typed/);
   assert.doesNotMatch(server.log(), new RegExp(player));
@@ -118,7 +126,7 @@ test("no address, nor anything that follows from one, is stored or logged", asyn
     const first = await guarded.connect(GAME, "203.0.113.80");
     await first.ask(post);
     const { connections, ...before } = await guarded.stored();
-    assert.deepEqual(Object.keys(before).sort(), ["blocks", "entries", "recordings", "reference_key", "values"]);
+    assert.deepEqual(Object.keys(before).sort(), ["blocks", "entries", "flagged", "recordings", "reference_key", "values"]);
     assert.equal(before.entries.length, 1);
 
     // The same post from elsewhere changes no score, so any change would come from the address

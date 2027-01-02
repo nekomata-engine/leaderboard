@@ -133,10 +133,13 @@ test("a message that changes nothing writes nothing", async () => {
     const post = postOf("ann", { letters: "ANN", score: 500 });
     await game.ask(post);
     assert.ok((await guarded.usage()).written > 0, "a new entry");
+    const fake = { ...post, score: 999_999_999 };
+    await game.ask(fake);
+    await guarded.usage();
     const change = { rules: RULES, player: playerId("ann") };
     const unknown = { rules: RULES, player: playerId("ben") };
     for (const message of [
-      post, { ...post, score: 400, letters: "LOW" }, { ...change, type: "letters", letters: "ANN" },
+      post, fake, { ...post, score: 400, letters: "LOW" }, { ...change, type: "letters", letters: "ANN" },
       { ...unknown, type: "letters", letters: "BEN" }, { ...unknown, type: "remove" }, { ...change, type: "list" },
     ]) {
       await game.ask(message);

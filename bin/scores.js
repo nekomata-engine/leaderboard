@@ -6,6 +6,9 @@ import { connect, Problem } from "./client.js";
 
 const USAGE = `npm run scores -- list                  the scores, best first
 npm run scores -- delete <reference>    delete a player's entry from the list
+npm run scores -- flagged               the scores past the game's limits, which aren't in the list
+npm run scores -- accept <reference>    put a player's flagged score in the list
+npm run scores -- reject <reference>    delete a player's flagged score
 npm run scores -- block <reference>     delete all of a player's entries and refuse their scores
 npm run scores -- unblock <reference>   accept their scores again
 npm run scores -- blocked               who is blocked
@@ -14,7 +17,7 @@ npm run scores -- clear                 delete all the scores in the list, after
 --online             the online server, not the one on this machine
 --server <address>   another server
 --game <game id>     com.kc00l.obsi unless you say otherwise
---rules <number>     list, delete or clear under these rules, not the current ones
+--rules <number>     under these rules, not the current ones
 
 The key comes from the environment variable ADMIN_KEY. Without it, the one for the server
 on this machine comes from the file .dev.vars, and the one for the online server is the
@@ -38,6 +41,9 @@ const ENTRY_COLUMNS = {
   REFERENCE: (entry) => entry.reference,
 };
 
+const { RANK, LETTERS, SCORE, ...DETAILS } = ENTRY_COLUMNS;
+const FLAGGED_COLUMNS = { LETTERS, SCORE, LIMIT: (entry) => entry.passed, ...DETAILS };
+
 const BLOCK_COLUMNS = {
   REFERENCE: (block) => block.reference,
   LETTERS: (block) => block.letters ?? "-",
@@ -57,6 +63,7 @@ const WITHOUT_REFERENCE = {
     const hasRecordings = entries.some(({ state }) => state !== "no recording");
     return table(hasRecordings ? { ...ENTRY_COLUMNS, REPLAY: (entry) => entry.state } : ENTRY_COLUMNS, entries);
   },
+  flagged: async (ask) => table(FLAGGED_COLUMNS, await ask({ action: "flagged" })),
   blocked: async (ask) => table(BLOCK_COLUMNS, await ask({ action: "blocked" })),
 
   async clear(ask) {
@@ -79,6 +86,16 @@ const WITH_REFERENCE = {
     return `Deleted ${entry.letters} ${entry.score} (rules version ${entry.rules})`;
   },
 
+  async accept(ask, reference) {
+    const { letters, score } = await settle(ask, "accept", reference);
+    return `Accepted ${letters} ${score}`;
+  },
+
+  async reject(ask, reference) {
+    const { letters, score } = await settle(ask, "reject", reference);
+    return `Rejected ${letters} ${score}`;
+  },
+
   async block(ask, reference) {
     const { letters, score, entries } = await ask({ action: "block", reference });
     if (entries === 0) return `Blocked ${reference}, who has no entry now`;
@@ -91,6 +108,13 @@ const WITH_REFERENCE = {
     return `${reference} can send scores again`;
   },
 };
+
+/** @returns {Promise<{ letters: string, score: number }>} the flagged score that was accepted or rejected */
+async function settle(ask, action, reference) {
+  const entry = await ask({ action, reference });
+  if (!entry) throw new Problem(`${reference} has no flagged score under these rules`);
+  return entry;
+}
 
 try {
   console.log(await run(process.argv.slice(2)));
