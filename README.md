@@ -129,6 +129,23 @@ counts. A retry takes the leg's points back, and its time is added to the run's.
   seconds at the soonest, where the least is 15. The Moon leg's first invader arrives 5.25 seconds after
   it starts, and each of its waves but the last is followed by a pause of 4 seconds or more.
 
+### Where ASGAR's numbers come from
+
+A run is always sent as starting at wave 1, and reaches one more at each *Sanctum door* that the player
+refuses. A door comes after every 20 obstacles. **No run by a person was available.** The numbers were
+compared with runs that simulated players made in the game's own rules: 30 that lost after the first door
+or left through the second, 15 that went on for an hour, and 8 to the tenth door in which a hit cost
+nothing. Compare them with real runs once there are some.
+
+- **40,000 points a wave.** The best wave had 16,777, with every glowing sign counted, also those that
+  were missed. That was with one limb left, which multiplies the score by 2.5, the most there is. The best hour had
+  817,182 points on reaching wave 64, where the ceiling is 2,560,000.
+- **3 seconds a wave.** The quickest run starts with one limb and stands still: it ends after 8.2 seconds,
+  with 594 points, because the first obstacle is always a gate. Each wave that ended at a door took 48 seconds
+  or more. A run that ends right after the first door took 80 seconds or more.
+- **Reaches wave 100 at most.** At the top speed a wave takes about 55 seconds, so that is an hour and a
+  half without a break. A better run than that would be refused.
+
 ## What goes over the connection
 
 A game doesn't have to write this itself: the
