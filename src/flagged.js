@@ -55,14 +55,19 @@ export class Flagged {
       .toArray();
   }
 
-  /** @returns {FlaggedEntry | null} the player's flagged score, which is gone from here, or null when there was none */
-  take(player, rules) {
+  /**
+   * @param {string} player
+   * @param {number} rules
+   * @param {import("./admin.js").EntryKey} entry
+   * @returns {FlaggedEntry | null} the player's flagged score, which is gone from here, or null when it isn't this one any more
+   */
+  take(player, rules, { score, date }) {
     return (
       this.sql
         .exec(
-          `DELETE FROM flagged WHERE player = ? AND rules = ?
+          `DELETE FROM flagged WHERE player = ? AND rules = ? AND score = ? AND date = ?
            RETURNING player, rules, letters, score, start_wave AS startWave, wave, seconds, date, passed`,
-          player, rules,
+          player, rules, score, date,
         )
         .toArray()[0] ?? null
     );

@@ -49,7 +49,7 @@ test("a player has one flagged score for each rules version: the best", async ()
 
 test("an accepted score goes into the list", async () => {
   await game.ask(postOf("cat", { letters: "CAT", seconds: 1, score: 200_000 }));
-  const { code, out } = await server.scores("accept", await referenceOf("CAT"));
+  const { code, out } = await server.scores("accept", await referenceOf("CAT"), "200000");
   assert.equal(code, 0);
   assert.match(out, /CAT 200000/);
   assert.match(await listFor("cat"), /^list\nentry\t1\tCAT\t200000\n[^]*\nown\t1\t200000$/);
@@ -58,23 +58,34 @@ test("an accepted score goes into the list", async () => {
 test("accepting a score that the player has beaten since changes nothing in the list", async () => {
   await game.ask(postOf("dan", { letters: "DAN", seconds: 1, score: 2000 }));
   await game.ask(postOf("dan", { letters: "DAN", score: 3000 }));
-  await server.scores("accept", await referenceOf("DAN"));
+  const { out } = await server.scores("accept", await referenceOf("DAN"), "2000");
+  assert.match(out, /DAN has a better score in the list/);
   assert.match(await listFor("dan"), /\nown\t\d\t3000$/);
 });
 
 test("a rejected score is gone, and the player can go on posting", async () => {
   await game.ask(postOf("eve", { letters: "EVE", score: 999_999_999 }));
   const reference = await referenceOf("EVE");
-  const { code, out } = await server.scores("reject", reference);
+  const { code, out } = await server.scores("reject", reference, "999999999");
   assert.equal(code, 0);
   assert.match(out, /EVE 999999999/);
   assert.doesNotMatch(await listFor("eve"), /flagged|own/);
   for (const action of ["accept", "reject"]) {
-    const again = await server.scores(action, reference);
+    const again = await server.scores(action, reference, "999999999");
     assert.equal(again.code, 1, action);
-    assert.match(again.err, new RegExp(`${reference} has no flagged score`));
+    assert.match(again.err, new RegExp(`${reference} has no flagged score of 999999999`));
   }
   assert.match(await game.ask(postOf("eve", { letters: "EVE", score: 50 })), /\nown\t\d\t50$/);
+});
+
+test("only the score that the maintainer has seen is accepted or rejected, not one that replaced it", async () => {
+  await game.ask(postOf("gus", { letters: "GUS", seconds: 1, score: 2000 }));
+  const reference = await referenceOf("GUS");
+  await game.ask(postOf("gus", { letters: "GUS", score: 999_999_999 }));
+  for (const action of ["accept", "reject"]) assert.equal((await server.scores(action, reference, "2000")).code, 1, action);
+  assert.equal((await server.scores("accept", reference)).code, 1, "without a score");
+  assert.match(await listFor("gus"), /\d\nflagged\t999999999$/);
+  assert.doesNotMatch(await listFor("gus"), /own|GUS/);
 });
 
 test("other letters, a removal and a block reach a flagged score too", async () => {

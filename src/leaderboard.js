@@ -233,6 +233,7 @@ export class Leaderboard extends DurableObject {
   /**
    * @param {Entry} entry counts only when it beats the player's score under the same rules
    * @param {import("./messages.js").Recording} [recorded]
+   * @returns {boolean} whether it does
    */
   save(entry, recorded) {
     const saved = this.sql.exec(
@@ -244,7 +245,9 @@ export class Leaderboard extends DurableObject {
        RETURNING 1`,
       entry.player, entry.rules, entry.letters, entry.score, entry.startWave, entry.wave, entry.seconds, entry.date,
     );
-    if (saved.toArray().length > 0) this.recordings.replace(entry, recorded);
+    const isBetter = saved.toArray().length > 0;
+    if (isBetter) this.recordings.replace(entry, recorded);
+    return isBetter;
   }
 
   /**

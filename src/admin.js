@@ -29,8 +29,8 @@ export const REFERENCE = new RegExp(`^[0-9a-f]{${REFERENCE_LENGTH}}$`);
 const ACTIONS = {
   list: (moderation, { rules }) => moderation.list(rules),
   flagged: (moderation, { rules }) => moderation.listFlagged(rules),
-  accept: (moderation, { reference, rules }) => moderation.accept(reference, rules),
-  reject: (moderation, { reference, rules }) => moderation.reject(reference, rules),
+  accept: (moderation, { reference, rules, entry }) => moderation.accept(reference, rules, entry),
+  reject: (moderation, { reference, rules, entry }) => moderation.reject(reference, rules, entry),
   delete: (moderation, { reference, rules, entry }) => moderation.delete(reference, rules, entry),
   block: (moderation, { reference }) => moderation.block(reference),
   unblock: (moderation, { reference }) => moderation.unblock(reference),
@@ -41,7 +41,7 @@ const ACTIONS = {
 };
 
 const WITHOUT_REFERENCE = ["list", "flagged", "blocked", "waiting"];
-const WITH_ENTRY = ["recording", "confirm"];
+const WITH_ENTRY = ["accept", "reject", "recording", "confirm"];
 
 /**
  * Answers a request to `/admin/<game id>`. Without the right key the answer is

@@ -208,7 +208,7 @@ their score.
 Under rules that need no recording, the server ignores the last two.
 
 A score [past the game's limits](#scores-past-the-limits) isn't in the list. The answer then ends with the line
-`flagged` and that score, and so does each later answer to this player, until the maintainer decides. Their earlier entry stays.
+`flagged` and the player's best such score, and so does each later answer to this player, until the maintainer decides. Their earlier entry stays.
 
 A player has one entry for each rules version: their best score. A score that isn't
 better changes nothing, the letters included: to change those, send
@@ -347,8 +347,8 @@ Git ignores `.dev.vars`. The server and the command both read the key there.
 npm run scores -- list
 npm run scores -- delete 4be19c07d2
 npm run scores -- flagged
-npm run scores -- accept 4be19c07d2
-npm run scores -- reject 4be19c07d2
+npm run scores -- accept 4be19c07d2 80000
+npm run scores -- reject 4be19c07d2 80000
 npm run scores -- block 4be19c07d2
 npm run scores -- unblock 4be19c07d2
 npm run scores -- blocked
@@ -385,6 +385,8 @@ the server sends no message:
 - `flagged` shows them, with the limit: `too-high`, `too-fast` or `wave`, for a wave past the game's last ones.
 - `accept` puts the score in the list, unless the player has a better one there by now.
 - `reject` deletes it. The player can post again.
+
+Both take the score too, so that they never touch one that the player has sent since you looked.
 
 A player has one flagged score for each rules version, their best. It goes away when they remove their entries. If
 an honest run is flagged, raise that limit. Scores that come with a [recording](#check-scores-by-replaying-them)

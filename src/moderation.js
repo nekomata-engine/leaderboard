@@ -28,7 +28,7 @@ export class Moderation {
   /**
    * @param {SqlStorage} sql with the tables `entries` and `recordings`
    * @param {import("./flagged.js").Flagged} flagged
-   * @param {(entry: import("./leaderboard.js").Entry) => void} save puts an entry in the list, when it beats the player's own
+   * @param {(entry: import("./leaderboard.js").Entry) => boolean} save puts an entry in the list, and returns false when the player has a better one
    */
   constructor(sql, flagged, save) {
     this.sql = sql;
@@ -73,17 +73,16 @@ export class Moderation {
     );
   }
 
-  /** @returns the flagged score that is in the list from now on, or null when there was none */
-  async accept(reference, rules) {
-    const entry = this.flagged.take(await this.find(reference), rules);
-    if (entry) this.save(entry);
-    return entry && { letters: entry.letters, score: entry.score };
+  /** @returns whose flagged score it was, and whether it's in the list now, or null when it isn't the same any more */
+  async accept(reference, rules, entry) {
+    const taken = this.flagged.take(await this.find(reference), rules, entry);
+    return taken && { letters: taken.letters, listed: this.save(taken) };
   }
 
-  /** @returns the flagged score that is gone, or null when there was none */
-  async reject(reference, rules) {
-    const entry = this.flagged.take(await this.find(reference), rules);
-    return entry && { letters: entry.letters, score: entry.score };
+  /** @returns whose flagged score is gone, or null when it isn't the same any more */
+  async reject(reference, rules, entry) {
+    const taken = this.flagged.take(await this.find(reference), rules, entry);
+    return taken && { letters: taken.letters };
   }
 
   /** @returns {Promise<Listed[]>} the entries in the list that games show which no replay has confirmed */
