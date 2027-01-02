@@ -23,7 +23,7 @@ export class Leaderboard extends RealLeaderboard {
       this.cursors.push(cursor);
       return cursor;
     };
-    for (const part of [this, this.moderation, this.recordings]) part.sql = { exec };
+    for (const part of [this, this.moderation, this.recordings, this.flagged]) part.sql = { exec };
   }
 
   /** @returns {{ read: number, written: number }} rows since the last time this was asked */

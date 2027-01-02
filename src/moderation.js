@@ -25,9 +25,15 @@ import { LIST_SIZE } from "./messages.js";
 
 /** Looks after one game's entries for the maintainer. */
 export class Moderation {
-  /** @param {SqlStorage} sql with the tables `entries` and `recordings` */
-  constructor(sql) {
+  /**
+   * @param {SqlStorage} sql with the tables `entries` and `recordings`
+   * @param {import("./flagged.js").Flagged} flagged
+   * @param {(entry: import("./leaderboard.js").Entry) => boolean} save puts an entry in the list, and returns false when the player has a better one
+   */
+  constructor(sql, flagged, save) {
     this.sql = sql;
+    this.flagged = flagged;
+    this.save = save;
     this.keyedHash = new KeyedHash(sql);
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS blocks (
@@ -58,6 +64,25 @@ export class Moderation {
     return Promise.all(
       entries.map(async ({ player, ...entry }, i) => ({ rank: i + 1, ...entry, reference: await this.reference(player) })),
     );
+  }
+
+  /** @returns {Promise<(Omit<import("./flagged.js").FlaggedEntry, "player"> & { reference: string })[]>} best first */
+  async listFlagged(rules) {
+    return Promise.all(
+      this.flagged.list(rules).map(async ({ player, ...entry }) => ({ ...entry, reference: await this.reference(player) })),
+    );
+  }
+
+  /** @returns whose flagged score it was, and whether it's in the list now, or null when it isn't the same any more */
+  async accept(reference, rules, entry) {
+    const taken = this.flagged.take(await this.find(reference), rules, entry);
+    return taken && { letters: taken.letters, listed: this.save(taken) };
+  }
+
+  /** @returns whose flagged score is gone, or null when it isn't the same any more */
+  async reject(reference, rules, entry) {
+    const taken = this.flagged.take(await this.find(reference), rules, entry);
+    return taken && { letters: taken.letters };
   }
 
   /** @returns {Promise<Listed[]>} the entries in the list that games show which no replay has confirmed */
@@ -127,7 +152,7 @@ export class Moderation {
   }
 
   /**
-   * Removes a player's entries under all rules and refuses their next scores.
+   * Removes a player's entries and flagged scores under all rules and refuses their next scores.
    * The block is kept by reference, not with an entry, so it needs none.
    *
    * @param {string} reference
@@ -137,6 +162,7 @@ export class Moderation {
     // Before looking for the entries: a score that arrives meanwhile is refused already
     this.sql.exec("INSERT OR IGNORE INTO blocks (reference, date) VALUES (?, ?)", reference, Date.now());
     const player = await this.find(reference);
+    this.flagged.remove(player);
     const gone = this.sql
       .exec("DELETE FROM entries WHERE player = ? RETURNING letters, score, rules", player)
       .toArray()
@@ -167,9 +193,9 @@ export class Moderation {
     this.sql.exec("UPDATE blocks SET letters = NULL, score = NULL WHERE reference = ? AND score IS NOT NULL", reference);
   }
 
-  /** @returns {Promise<string | null>} the hash of the player's id, or null when they don't have an entry under any rules */
+  /** @returns {Promise<string | null>} the hash of the player's id, or null when they have neither an entry nor a flagged score */
   async find(reference) {
-    const players = this.sql.exec("SELECT DISTINCT player FROM entries").toArray().map(({ player }) => player);
+    const players = this.sql.exec("SELECT player FROM entries UNION SELECT player FROM flagged").toArray().map(({ player }) => player);
     const references = await Promise.all(players.map((player) => this.reference(player)));
     return players[references.indexOf(reference)] ?? null;
   }

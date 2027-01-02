@@ -50,7 +50,8 @@ Add a line to `src/games.js` with the game's id, which is the `game_id` in its
 under other rules are kept, but they are in a list of their own. Raise it here before
 you publish the game that sends it.
 
-The other numbers stop careless fakes. `lastStartWave` is the last wave that a run can start
+The other numbers find careless fakes. A score past them is [flagged](#scores-past-the-limits): it stays out of the
+list until you accept it. `lastStartWave` is the last wave that a run can start
 from, and `lastWave` the last one that it can have reached. Without them, a claimed wave of
 a million would allow any score. A run counts the waves from the one
 it started from to the one it reached, both included:
@@ -59,9 +60,9 @@ it started from to the one it reached, both included:
   of each. From wave 9 to 10, OBSI's is 2 × 30,000 + 600 × (9 + 10) = 71,400.
 - its shortest time is `secondsPerWave` for each of them.
 
-Be generous: a real run that is refused is worse than a fake that gets in, and a modified
+Be generous: a real run that has to wait is worse than a fake that gets in, and a modified
 game can send a believable score anyway. Every rules version uses the same numbers. The log
-[shows the numbers](#refusals) of each refused run, so you can see whether one is too low.
+[shows the numbers](#refusals) of each flagged run, so you can see whether one is too low.
 
 The server refuses every game that isn't in this file.
 
@@ -137,6 +138,23 @@ counts. A retry takes the leg's points back, and its time is added to the run's.
   seconds at the soonest, where the least is 15. The Moon leg's first invader arrives 5.25 seconds after
   it starts, and each of its waves but the last is followed by a pause of 4 seconds or more.
 
+### Where ASGAR's numbers come from
+
+A run is always sent as starting at wave 1, and reaches one more at each *Sanctum door* that the player doesn't
+leave through. A door comes once 20 more obstacles are cleared, and leaving through it ends the run and doubles
+its score. **No run by a person was available.** The numbers were compared with runs that simulated players made
+in the game's own rules: 89 that left through the first, second, fifth or eleventh door, and 3 that were stopped
+after an hour. Compare them with real runs once there are some.
+
+- **60,000 points a wave.** The best run that left had 281,531 points at the eleventh door, which is 25,594 a
+  wave. With every glowing sign taken, the best would have had 27,424. Those were with one limb left, which multiplies
+  the score by 2.5, the most there is. By a rough estimate, the luckiest wave can't go past 50,000. The rest is
+  for the hidden moves, which will add points.
+- **3 seconds a wave.** The quickest run starts with one limb, and the first obstacle hits it: it ends after
+  8.2 seconds, with 594 points. The quickest wave that ended at a door took 49 seconds.
+- **Reaches wave 100 at most.** At the top speed a wave takes about 55 seconds on average, so that is an hour
+  and a half without a break. The score of a run that goes on past it is flagged.
+
 ## What goes over the connection
 
 A game doesn't have to write this itself: the
@@ -172,7 +190,7 @@ own	37	12000
 ```
 
 To get the player's own place too, add `player`, their [id](#who-a-player-is). A player
-with an entry, in the top 10 or below it, gets the last line: `own`, their rank and
+with an entry, in the top 10 or below it, gets one more line: `own`, their rank and
 their score.
 
 ### Post a score
@@ -196,6 +214,9 @@ their score.
 | `version`    | the version of the game that made the recording, one of those in `src/games.js` |
 
 Under rules that need no recording, the server ignores the last two.
+
+A score [past the game's limits](#scores-past-the-limits) isn't in the list. The answer then ends with the line
+`flagged` and the player's best such score, and so does each later answer to this player, until the maintainer decides. Their earlier entry stays.
 
 A player has one entry for each rules version: their best score. A score that isn't
 better changes nothing, the letters included: to change those, send
@@ -256,20 +277,21 @@ refused	malformed
 | `player`    | has a `player` that isn't an id, or has none and isn't a `list`     |
 | `letters`   | has other letters than three from A to Z, or ones on the refused list in `src/letters.js` |
 | `score`     | has a score that isn't a whole number from 1 up                     |
-| `wave`      | has a `start_wave` or `wave` that can't be right, or is past the game's last ones |
+| `wave`      | has a `start_wave` or `wave` that can't be right, or is a post with a recording and is past the game's last ones |
 | `seconds`   | has no valid number of seconds                                      |
-| `too-high`  | has a score over the game's ceiling for its waves                   |
-| `too-fast`  | has a score made in less than the shortest time for its waves       |
+| `too-high`  | is a post with a recording and a score over the game's ceiling for its waves |
+| `too-fast`  | is a post with a recording and a score made in less than the shortest time for its waves |
 | `recording` | is a post without a recording, under rules that need one            |
 | `version`   | is a post with a recording from a version of the game that isn't in `src/games.js` |
 | `too-often` | comes from a player or an internet address that [sends too often](#limits-on-sending) |
 | `blocked`   | is a post from a player the maintainer [blocked](#look-after-the-scores) |
 
-The server logs each refusal with the game id and the reason. For a run, it adds the
+The server logs each refusal and each flagged score with the game id and the reason. For a run, it adds the
 numbers, once it has checked that they are numbers:
 
 ```text
-Refused a message for com.kc00l.obsi: too-high (score 80000, starting wave 9, wave 10, 95 seconds)
+Refused a message for com.kc00l.obsi: letters (score 48000, starting wave 9, wave 10, 95 seconds)
+Flagged a score for com.kc00l.obsi: too-high (score 80000, starting wave 9, wave 10, 95 seconds)
 ```
 
 A log line never holds an id, an address, letters or any other text that was sent.
@@ -332,6 +354,9 @@ Git ignores `.dev.vars`. The server and the command both read the key there.
 ```sh
 npm run scores -- list
 npm run scores -- delete 4be19c07d2
+npm run scores -- flagged
+npm run scores -- accept 4be19c07d2 80000
+npm run scores -- reject 4be19c07d2 80000
 npm run scores -- block 4be19c07d2
 npm run scores -- unblock 4be19c07d2
 npm run scores -- blocked
@@ -344,7 +369,8 @@ npm run scores -- clear
   recordings, one more column says how each [replay](#check-scores-by-replaying-them) went:
   `checked`, `waiting` or `no recording`.
 - `delete` removes the player's entry from the list. They can post again.
-- `block` removes all of the player's entries, older rules included, and refuses
+- `flagged`, `accept` and `reject` are for [scores past the limits](#scores-past-the-limits).
+- `block` removes all of the player's entries and flagged scores, older rules included, and refuses
   their next scores. It works on a player without an entry too. A blocked player can
   still ask for the list, and remove their entry when they stop posting. That doesn't undo
   the block, but the block forgets their letters and score.
@@ -356,8 +382,23 @@ npm run scores -- clear
 A block is on the player's id. Someone who clears their game's save data gets a new id
 and is a new player.
 
-Add `--game com.example.game` for another game, `--rules 1` to list, delete or clear
-under older rules, and `--online` for the online server.
+Add `--game com.example.game` for another game, `--rules 1` for
+older rules, and `--online` for the online server.
+
+### Scores past the limits
+
+A score past one of the [game's limits](#add-a-game) is kept, but it is in no list. Look for them now and then, because
+the server sends no message:
+
+- `flagged` shows them, with the limit: `too-high`, `too-fast` or `wave`, for a wave past the game's last ones.
+- `accept` puts the score in the list, unless the player has a better one there by now.
+- `reject` deletes it. The player can post again.
+
+Both take the score too, so that they never touch one that the player has sent since you looked.
+
+A player has one flagged score for each rules version, their best. It goes away when they remove their entries. If
+an honest run is flagged, raise that limit. Scores that come with a [recording](#check-scores-by-replaying-them)
+are refused instead: the replay is their check.
 
 ### The key of the online server
 
@@ -673,7 +714,8 @@ shows the rows used since the last time you opened it, without the timer's.
 - `src/games.js`: the games and their settings
 - `src/worker.js`: hands each connection to its game's leaderboard
 - `src/leaderboard.js`: one game's scores and connections
-- `src/checks.js`, `src/letters.js`: which scores and letters are refused
+- `src/checks.js`, `src/letters.js`: which scores are flagged, and which letters are refused
+- `src/flagged.js`: the scores past the limits, until the maintainer decides
 - `src/limits.js`: how often someone can send
 - `src/hash.js`: the hashes that stand for players' ids
 - `src/messages.js`: reads what games send and writes the answers

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { postOf, startServer } from "./server.js";
+import { playerId, postOf, startServer } from "./server.js";
 
 /** It needs recordings from rules version 2 on. Its current one is 3. */
 const RECORDED = "com.nekomata.replay-report";
@@ -39,6 +39,11 @@ test("without a recording, or with an unknown version of the game, a post is ref
   assert.equal(await game.ask(recorded("bob", { rules: 2, recording: undefined })), "refused\trecording", "the first rules that need one");
   assert.doesNotMatch(await game.ask({ type: "list", rules: 3 }), /\t2\t/);
   assert.deepEqual(await kept(), before);
+});
+
+test("with a recording, a score past the game's limits is refused, not flagged", async () => {
+  assert.equal(await game.ask(recorded("bob", { score: 999_999_999 })), "refused\ttoo-high");
+  assert.doesNotMatch(await game.ask({ type: "list", rules: 3, player: playerId("bob") }), /flagged/);
 });
 
 test("rules before the ones that need a recording, and games without replays, work as before", async () => {

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { moderate } from "./admin.js";
-import { checkLetters, checkRun, checkVersion } from "./checks.js";
+import { checkLetters, checkVersion, limitPassed } from "./checks.js";
+import { Flagged } from "./flagged.js";
 import { GAMES } from "./games.js";
 import { hash } from "./hash.js";
 import { DAY, Limits, network, SHORT, TooOften } from "./limits.js";
@@ -10,18 +11,20 @@ import { Recordings } from "./recordings.js";
 
 /**
  * What each type of message changes before it's answered with the list. A type
- * that isn't here changes nothing.
+ * that isn't here changes nothing. `limit` is the one that a posted run is past.
  *
- * @type {Record<string, (leaderboard: Leaderboard, request: import("./messages.js").Request & Sender) => void>}
+ * @type {Record<string, (leaderboard: Leaderboard, request: import("./messages.js").Request & Sender & { limit?: string }) => void>}
  *
  * @typedef {object} Sender the player, in a request that has one
  * @property {string} playerHash of their id. It's what is stored, and like the id it's never logged
  * @property {string} reference the maintainer's name for them
  */
 const CHANGES = {
-  post: (leaderboard, { playerHash, reference, rules, run, recorded }) => {
+  post: (leaderboard, { playerHash, reference, rules, run, recorded, limit }) => {
     if (leaderboard.moderation.isBlocked(reference)) throw new Refusal("blocked");
-    leaderboard.save({ player: playerHash, rules, ...run, date: Date.now() }, recorded);
+    const entry = { player: playerHash, rules, ...run, date: Date.now() };
+    if (limit) leaderboard.flagged.save(entry, limit);
+    else leaderboard.save(entry, recorded);
   },
   letters: (leaderboard, { playerHash, letters }) => leaderboard.sign(playerHash, letters),
   remove: (leaderboard, { playerHash, reference }) => {
@@ -71,7 +74,8 @@ export class Leaderboard extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS best_first ON entries (rules, score DESC, date, player);
     `);
-    this.moderation = new Moderation(this.sql);
+    this.flagged = new Flagged(this.sql);
+    this.moderation = new Moderation(this.sql, this.flagged, (entry) => this.save(entry));
     this.recordings = new Recordings(this.sql);
     // Any connection that exists already is one from before the server slept
     for (const socket of ctx.getWebSockets()) socket.close(1000, "idle");
@@ -143,7 +147,7 @@ export class Leaderboard extends DurableObject {
 
   /**
    * Logs the reason, which is one of the server's own words, and the numbers of a
-   * refused run. Nothing else that was sent is ever logged.
+   * run. Nothing else that was sent is ever logged.
    *
    * @param {string} what
    * @param {Error} error
@@ -152,10 +156,7 @@ export class Leaderboard extends DurableObject {
   logRefusal(what, error, run) {
     if (!(error instanceof Refusal)) throw error;
     if (error instanceof TooOften && !error.first) return;
-    const numbers = run
-      ? ` (score ${run.score}, starting wave ${run.startWave}, wave ${run.wave}, ${Math.round(run.seconds)} seconds)`
-      : "";
-    console.log(`Refused ${what} for ${this.ctx.id.name}: ${error.message}${numbers}`);
+    console.log(`Refused ${what} for ${this.ctx.id.name}: ${error.message}${run ? numbersOf(run) : ""}`);
   }
 
   /**
@@ -178,11 +179,18 @@ export class Leaderboard extends DurableObject {
       const sender = request.player && (await this.identify(request.player));
       if (sender) this.limits.count(sender.playerHash, this.env.PLAYER_LIMIT);
       if (request.letters) checkLetters(request.letters);
-      if (run) checkRun(run, game);
-      if (request.recorded) checkVersion(request.recorded, game);
-      CHANGES[request.type]?.(this, { ...request, ...sender });
+      if (run) checkLetters(run.letters);
+      const limit = run && limitPassed(run, game);
+      if (request.recorded) {
+        // A replay is what checks these
+        if (limit) throw new Refusal(limit);
+        checkVersion(request.recorded, game);
+      }
+      CHANGES[request.type]?.(this, { ...request, ...sender, limit });
+      if (limit) console.log(`Flagged a score for ${this.ctx.id.name}: ${limit}${numbersOf(run)}`);
       const own = sender && this.place(sender.playerHash, request.rules);
-      return listAnswer(this.best(request.rules), own, request.type === "remove");
+      const flagged = sender && this.flagged.score(sender.playerHash, request.rules);
+      return listAnswer(this.best(request.rules), own, flagged, request.type === "remove");
     } catch (error) {
       this.logRefusal("a message", error, run);
       return refusedAnswer(error.message);
@@ -225,6 +233,7 @@ export class Leaderboard extends DurableObject {
   /**
    * @param {Entry} entry counts only when it beats the player's score under the same rules
    * @param {import("./messages.js").Recording} [recorded]
+   * @returns {boolean} whether it does
    */
   save(entry, recorded) {
     const saved = this.sql.exec(
@@ -236,7 +245,9 @@ export class Leaderboard extends DurableObject {
        RETURNING 1`,
       entry.player, entry.rules, entry.letters, entry.score, entry.startWave, entry.wave, entry.seconds, entry.date,
     );
-    if (saved.toArray().length > 0) this.recordings.replace(entry, recorded);
+    const isBetter = saved.toArray().length > 0;
+    if (isBetter) this.recordings.replace(entry, recorded);
+    return isBetter;
   }
 
   /**
@@ -247,10 +258,17 @@ export class Leaderboard extends DurableObject {
    */
   sign(player, letters) {
     this.sql.exec("UPDATE entries SET letters = ? WHERE player = ? AND letters <> ?", letters, player, letters);
+    this.flagged.sign(player, letters);
   }
 
   /** @param {string} player hash of the id of the player whose entries go away, under all rules */
   remove(player) {
     this.sql.exec("DELETE FROM entries WHERE player = ?", player);
+    this.flagged.remove(player);
   }
+}
+
+/** @param {import("./messages.js").Run} run */
+function numbersOf({ score, startWave, wave, seconds }) {
+  return ` (score ${score}, starting wave ${startWave}, wave ${wave}, ${Math.round(seconds)} seconds)`;
 }

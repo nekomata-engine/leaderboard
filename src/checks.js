@@ -1,4 +1,4 @@
-/** The checks that stop careless fakes. A modified game can still send a believable score. */
+/** The checks that find careless fakes. A modified game can still send a believable score. */
 import { areRefused } from "./letters.js";
 import { Refusal } from "./messages.js";
 
@@ -13,20 +13,20 @@ export function checkLetters(letters) {
 }
 
 /**
- * Refuses letters nobody can sign with, and a run that the game's rules can't give.
+ * Says which of the game's limits a run is past, if any.
  *
  * @param {import("./messages.js").Run} run
  * @param {import("./games.js").Game} game
- * @throws {Refusal}
+ * @returns {"wave" | "too-high" | "too-fast" | undefined}
  */
-export function checkRun({ letters, score, startWave, wave, seconds }, game) {
+export function limitPassed({ score, startWave, wave, seconds }, game) {
   const { lastStartWave, lastWave, ceiling, secondsPerWave } = game;
-  checkLetters(letters);
-  if (startWave > lastStartWave || wave > lastWave) throw new Refusal("wave");
+  if (startWave > lastStartWave || wave > lastWave) return "wave";
   const waves = wave - startWave + 1;
   const sumOfNumbers = (waves * (startWave + wave)) / 2;
-  if (score > waves * ceiling.perWave + sumOfNumbers * ceiling.perWaveNumber) throw new Refusal("too-high");
-  if (seconds < waves * secondsPerWave) throw new Refusal("too-fast");
+  if (score > waves * ceiling.perWave + sumOfNumbers * ceiling.perWaveNumber) return "too-high";
+  if (seconds < waves * secondsPerWave) return "too-fast";
+  return undefined;
 }
 
 /**

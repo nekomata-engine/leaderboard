@@ -6,6 +6,9 @@ import { connect, Problem } from "./client.js";
 
 const USAGE = `npm run scores -- list                  the scores, best first
 npm run scores -- delete <reference>    delete a player's entry from the list
+npm run scores -- flagged               the scores past the game's limits, which aren't in the list
+npm run scores -- accept <reference> <score>    put this flagged score of a player in the list
+npm run scores -- reject <reference> <score>    delete it
 npm run scores -- block <reference>     delete all of a player's entries and refuse their scores
 npm run scores -- unblock <reference>   accept their scores again
 npm run scores -- blocked               who is blocked
@@ -14,7 +17,7 @@ npm run scores -- clear                 delete all the scores in the list, after
 --online             the online server, not the one on this machine
 --server <address>   another server
 --game <game id>     com.kc00l.obsi unless you say otherwise
---rules <number>     list, delete or clear under these rules, not the current ones
+--rules <number>     under these rules, not the current ones
 
 The key comes from the environment variable ADMIN_KEY. Without it, the one for the server
 on this machine comes from the file .dev.vars, and the one for the online server is the
@@ -38,6 +41,9 @@ const ENTRY_COLUMNS = {
   REFERENCE: (entry) => entry.reference,
 };
 
+const { RANK, LETTERS, SCORE, ...DETAILS } = ENTRY_COLUMNS;
+const FLAGGED_COLUMNS = { LETTERS, SCORE, LIMIT: (entry) => entry.passed, ...DETAILS };
+
 const BLOCK_COLUMNS = {
   REFERENCE: (block) => block.reference,
   LETTERS: (block) => block.letters ?? "-",
@@ -57,6 +63,7 @@ const WITHOUT_REFERENCE = {
     const hasRecordings = entries.some(({ state }) => state !== "no recording");
     return table(hasRecordings ? { ...ENTRY_COLUMNS, REPLAY: (entry) => entry.state } : ENTRY_COLUMNS, entries);
   },
+  flagged: async (ask) => table(FLAGGED_COLUMNS, await ask({ action: "flagged" })),
   blocked: async (ask) => table(BLOCK_COLUMNS, await ask({ action: "blocked" })),
 
   async clear(ask) {
@@ -92,6 +99,30 @@ const WITH_REFERENCE = {
   },
 };
 
+/**
+ * For one flagged score. The maintainer types which, because the player can replace it with another meanwhile.
+ *
+ * @type {Record<string, (ask: Ask, reference: string, score: number) => Promise<string>>}
+ */
+const WITH_SCORE = {
+  async accept(ask, reference, score) {
+    const { letters, listed } = await settle(ask, "accept", reference, score);
+    return listed ? `Accepted ${letters} ${score}` : `${letters} has a better score in the list, so ${score} is only deleted`;
+  },
+
+  async reject(ask, reference, score) {
+    const { letters } = await settle(ask, "reject", reference, score);
+    return `Rejected ${letters} ${score}`;
+  },
+};
+
+async function settle(ask, action, reference, score) {
+  const entry = (await ask({ action: "flagged" })).find((flagged) => flagged.reference === reference && flagged.score === score);
+  const settled = entry && (await ask({ action, reference, entry: { score, date: entry.date } }));
+  if (!settled) throw new Problem(`${reference} has no flagged score of ${score} in this list`);
+  return settled;
+}
+
 try {
   console.log(await run(process.argv.slice(2)));
 } catch (error) {
@@ -102,12 +133,13 @@ try {
 
 /** @param {string[]} args */
 async function run(args) {
-  const { options, action, reference } = readArgs(args);
+  const { options, action, reference, score } = readArgs(args);
   const askGame = connect(options).about(options.game);
   const rules = options.rules && Number(options.rules);
   const ask = (fields) => askGame({ ...fields, rules });
-  return Object.hasOwn(WITHOUT_REFERENCE, action)
-    ? WITHOUT_REFERENCE[action](ask)
+  if (Object.hasOwn(WITHOUT_REFERENCE, action)) return WITHOUT_REFERENCE[action](ask);
+  return Object.hasOwn(WITH_SCORE, action)
+    ? WITH_SCORE[action](ask, reference, Number(score))
     : WITH_REFERENCE[action](ask, reference);
 }
 
@@ -119,13 +151,14 @@ function readArgs(args) {
     throw new Problem(`${error.message}\n\n${USAGE}`);
   }
   const { values: options, positionals } = parsed;
-  const [action, reference] = positionals;
-  const wellFormed = Object.hasOwn(WITHOUT_REFERENCE, action ?? "")
-    ? positionals.length === 1
-    : Object.hasOwn(WITH_REFERENCE, action ?? "") && positionals.length === 2 && REFERENCE.test(reference);
+  const [action, reference, score] = positionals;
+  const has = (actions, count) => Object.hasOwn(actions, action ?? "") && positionals.length === count;
+  const wellFormed = has(WITHOUT_REFERENCE, 1)
+    || (has(WITH_REFERENCE, 2) && REFERENCE.test(reference))
+    || (has(WITH_SCORE, 3) && REFERENCE.test(reference) && /^[1-9]\d*$/.test(score));
   const twoServers = options.online && options.server !== undefined;
   if (!wellFormed || twoServers || !/^([1-9]\d*)?$/.test(options.rules ?? "")) throw new Problem(USAGE);
-  return { options, action, reference };
+  return { options, action, reference, score };
 }
 
 /** @returns {Promise<string>} what was typed, or nothing when the input ends without an answer */
