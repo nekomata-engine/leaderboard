@@ -97,7 +97,7 @@ test("Tsuki Defender 0.6 still posts, in the list of its own rules", async () =>
   await tsuki.close();
 });
 
-test("ASGAR's quickest and longest runs are taken, and no more than its ceiling", async () => {
+test("ASGAR's simulated runs are taken, and no more than its ceiling", async () => {
   const asgar = await server.connect("com.kc00l.asgar");
   const run = { rules: 1, start_wave: 1 };
   // Simulated runs: one limb and the first obstacle, a loss right after a door, and an hour
@@ -108,8 +108,9 @@ test("ASGAR's quickest and longest runs are taken, and no more than its ceiling"
   })) {
     assert.match(await asgar.ask(postOf(player, { ...run, ...real })), new RegExp(`\nown\t1\t${real.score}$`), player);
   }
-  assert.equal(await asgar.ask(postOf("max", { ...run, wave: 2, seconds: 90, score: 80_001 })), "refused\ttoo-high");
-  assert.equal(await asgar.ask(postOf("max", { ...run, wave: 2, seconds: 5, score: 900 })), "refused\ttoo-fast");
-  assert.equal(await asgar.ask(postOf("max", { ...run, wave: 101, seconds: 9000, score: 900 })), "refused\twave");
+  assert.match(await asgar.ask(postOf("max", { ...run, wave: 100, seconds: 300, score: 4_000_000 })), /\nown\t1\t4000000$/);
+  assert.equal(await asgar.ask(postOf("tim", { ...run, wave: 100, seconds: 300, score: 4_000_001 })), "refused\ttoo-high");
+  assert.equal(await asgar.ask(postOf("tim", { ...run, wave: 2, seconds: 5, score: 900 })), "refused\ttoo-fast");
+  assert.equal(await asgar.ask(postOf("tim", { ...run, wave: 101, seconds: 9000, score: 900 })), "refused\twave");
   await asgar.close();
 });
