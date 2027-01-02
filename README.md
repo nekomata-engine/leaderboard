@@ -131,17 +131,18 @@ counts. A retry takes the leg's points back, and its time is added to the run's.
 
 ### Where ASGAR's numbers come from
 
-A run is always sent as starting at wave 1, and reaches one more at each *Sanctum door* that the player
-refuses. A door comes once 20 more obstacles are cleared, and who accepts it ends the run there. **No run by
-a person was available.** The numbers were compared with runs that simulated players made in the game's own
-rules: 30 that refused the first door, then lost at once or accepted the second, 15 that were stopped after an
-hour, and 8 to the tenth door in which a hit cost nothing. Compare them with real runs once there are some.
+A run is always sent as starting at wave 1, and reaches one more at each *Sanctum door* that the player doesn't
+leave through. A door comes once 20 more obstacles are cleared, and leaving through it ends the run and doubles
+its score. **No run by a person was available.** The numbers were compared with runs that simulated players made
+in the game's own rules: 89 that left through the first, second, fifth or eleventh door, and 3 that were stopped
+after an hour. Compare them with real runs once there are some.
 
-- **40,000 points a wave.** The best wave would have had 16,777 if the player had taken every glowing sign
-  in it. That was with one limb left, which multiplies the score by 2.5, the most there is. The best hour had
-  817,182 points on reaching wave 64, where the ceiling is 2,560,000.
+- **60,000 points a wave.** The best run that left had 281,531 points at the eleventh door, which is 25,594 a
+  wave. With every glowing sign taken, the best would have had 27,424. Those were with one limb left, which multiplies
+  the score by 2.5, the most there is. By a rough estimate, the luckiest wave can't go past 50,000. The rest is
+  for the hidden moves, which will add points.
 - **3 seconds a wave.** The quickest run starts with one limb, and the first obstacle hits it: it ends after
-  8.2 seconds, with 594 points. The quickest wave that ended at a door took 48 seconds.
+  8.2 seconds, with 594 points. The quickest wave that ended at a door took 49 seconds.
 - **Reaches wave 100 at most.** At the top speed a wave takes about 55 seconds on average, so that is an hour
   and a half without a break. A run that goes on past it is refused, and its score is lost.
 

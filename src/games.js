@@ -40,9 +40,9 @@ export const GAMES = {
   "com.kc00l.tsuki-defender": {
     rules: 5, lastStartWave: 1, lastWave: 17, ceiling: { perWave: 3_750, perWaveNumber: 0 }, secondsPerWave: 2,
   },
-  // A wave ends at each Sanctum door that the player refuses
+  // A wave ends at each Sanctum door that the player doesn't leave through
   "com.kc00l.asgar": {
-    rules: 1, lastStartWave: 1, lastWave: 100, ceiling: { perWave: 40_000, perWaveNumber: 0 }, secondsPerWave: 3,
+    rules: 1, lastStartWave: 1, lastWave: 100, ceiling: { perWave: 60_000, perWaveNumber: 0 }, secondsPerWave: 3,
   },
 };
 
