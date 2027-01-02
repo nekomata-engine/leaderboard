@@ -101,12 +101,20 @@ wrong.
 
 A run is one Match against the CPU opponent. It has no waves, so it always sends wave 1.
 
+Rules 1 are those of version 1.1.1 and before. Rules 2 add Pick-ups, which put a second Ball in play or
+make a Rally last longer, for example. The numbers were checked again for them, and didn't have to change.
+They come from the game's rules and from simulated Matches between two CPU opponents: no Match by a person
+was measured.
+
 - **30 seconds a Match.** Nine Misses end it. Each comes at least 3.6 seconds after the last:
-  1 second before the Serve, 1.8 for the Ball to reach a Paddle, and 0.8 after the Miss.
-- **20,000 Points.** A Return is worth 10 Points at most, and a Match has no limit, because a
-  Rally can go on. In 72 simulated Matches between two CPU opponents, the best had 900 Points,
-  and none made more than 3 a second. 20,000 takes 2,000 Returns that all count in full: at
-  3 a second, nearly two hours.
+  1 second before the Serve, 1.8 for the Ball to reach a Paddle, and 0.8 after the Miss. Pick-ups make none
+  of it shorter: the first appears after six Returns, and losing one of two Balls isn't a Miss. The shortest
+  simulated Match took 129 seconds.
+- **20,000 Points.** A Return is worth 10 Points at most, and an Ace or the loss of one of two Balls gives 50. A
+  Match has no limit, because a Rally can go on. In at least 1,500 simulated Matches with Pick-ups, the best had
+  1,615 Points, and none made more than 4.7 a second. Without them, the best had 1,225. At 4.7 a second, 20,000
+  takes 70 minutes, and the longest simulated Match took 12. People can play longer Rallies than
+  that, so the room is meant for them.
 
 ### Where Tsuki Defender's numbers come from
 

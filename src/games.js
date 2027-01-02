@@ -31,9 +31,9 @@ export const GAMES = {
   "com.kc00l.obsi": {
     rules: 2, lastStartWave: 10, lastWave: 50, ceiling: { perWave: 30_000, perWaveNumber: 600 }, secondsPerWave: 3,
   },
-  // A run is a Match, which counts as one wave
+  // A run is a Match, which counts as one wave. Rules 1 are those of 1.1.1 and before, without Pick-ups
   "com.kc00l.mypong": {
-    rules: 1, lastStartWave: 1, lastWave: 1, ceiling: { perWave: 20_000, perWaveNumber: 0 }, secondsPerWave: 30,
+    rules: 2, lastStartWave: 1, lastWave: 1, ceiling: { perWave: 20_000, perWaveNumber: 0 }, secondsPerWave: 30,
   },
   // Rules 1 are those of the released 0.6. A wave is also a formation of Blockade, a cargo of Rescue,
   // or an act of Debris Field

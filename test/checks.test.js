@@ -69,11 +69,23 @@ test("letters on the refused list are refused, and the same player can send othe
 
 test("mypong's Matches count as one wave, with a ceiling and a shortest time of their own", async () => {
   const mypong = await server.connect("com.kc00l.mypong");
-  const match = { rules: 1, wave: 1, seconds: 30 };
+  const match = { rules: 2, wave: 1, seconds: 30 };
   assert.equal(await mypong.ask(postOf("pon", { ...match, score: 20_001 })), "refused\ttoo-high");
   assert.equal(await mypong.ask(postOf("pon", { ...match, seconds: 29, score: 900 })), "refused\ttoo-fast");
   assert.equal(await mypong.ask(postOf("pon", { ...match, wave: 2, score: 900 })), "refused\twave");
   assert.match(await mypong.ask(postOf("pon", { ...match, score: 20_000 })), /\nown\t1\t20000$/);
+  await mypong.close();
+});
+
+test("mypong 1.1.1 still posts, in the list of its own rules", async () => {
+  const mypong = await server.connect("com.kc00l.mypong");
+  const match = { wave: 1, seconds: 240 };
+  const old = await mypong.ask(postOf("old", { ...match, rules: 1, letters: "OLD", score: 900 }));
+  assert.equal(old, "list\nentry\t1\tOLD\t900\nown\t1\t900");
+  const now = await mypong.ask(postOf("old", { ...match, rules: 2, letters: "OLD", score: 700 }));
+  assert.match(now, /\tOLD\t700\n/);
+  assert.doesNotMatch(now, /\t900/);
+  assert.equal(await mypong.ask({ type: "list", rules: 1, player: playerId("old") }), old);
   await mypong.close();
 });
 
