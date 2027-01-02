@@ -645,6 +645,10 @@ start **CI** from the **Actions** tab. A deploy keeps the scores and `ADMIN_KEY`
 
 ### Check that it's online
 
+After each deploy from GitHub, `bin/check-live.js` posts a score of 1 to each game's list as a made-up player `TST`, looks
+for it and removes it. If that fails, so does the run, and GitHub sends an email. The new version stays online. Run
+it yourself with `node bin/check-live.js`, or for your own machine with `node bin/check-live.js http://localhost:8787`.
+
 The server's address opened in a browser,
 `https://leaderboard.nekomata-engine.workers.dev/com.kc00l.obsi`, shows `Connect with a WebSocket`.
 
@@ -724,6 +728,7 @@ shows the rows used since the last time you opened it, without the timer's.
 - `src/recordings.js`: keeps the recordings that wait for a replay
 - `bin/scores.js`: the maintainer's command
 - `bin/replays.js`, `replays/`: the daily job that replays the best scores
+- `bin/check-live.js`: the check of the online server after each deploy
 - `dev/`: made-up scores and games, and a look at the entries, the rows used and all that is stored, for
   your own machine only
 - `test/`: the tests, and `test/server.js`, which starts a server for them
